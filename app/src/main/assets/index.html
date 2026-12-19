@@ -1,0 +1,1079 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Land Rover OBD2</title>
+<meta name="claude:search" content="A Land Rover OBD2 dashboard and fault-code repair guide for every model up to 2005, from the Series and Range Rover Classic to the P38, Discovery 2, Freelander, L322, Discovery 3 and first Range Rover Sport. Pick the model from a drop-down; models with OBD2 connect to an ELM327 adapter for live gauges, fault codes with repair steps, freeze frame and readiness, and every model has a known-problems and fixes guide. Has a demo mode. Also called a car scanner or OBD reader.">
+<meta name="description" content="OBD2 dashboard and repair guide for Land Rovers up to 2005. Pick your model, connect an ELM327 adapter, and get fault codes with repair steps.">
+<script>if(window.AndroidOBD)document.documentElement.classList.add('in-app')</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm instrument cluster you can read at arm's length in a cabin.
+   IDEA: a Land Rover's night-lit dials, plus a workshop manual for each model.
+   PICTURE: two large dials (rev counter, speedometer) with a warning-light column between.
+   COLOUR+TYPE: graphite ground, cool white, cyan backlight, amber/red only for warnings; Barlow Semi Condensed.
+   LAYOUT: cluster first, then panels in a responsive grid that stacks on phones. */
+:root{--bg:#0d1013;--panel:#161a1f;--line:#262c33;--ink:#eef2f5;--mute:#8d98a4;--glow:#7bd389;--ok:#3fd18b;--warn:#ffb020;--bad:#ff5252}
+*{box-sizing:border-box;min-width:0}
+html{color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+h1,h2,h3,.cond{font-family:"Barlow Semi Condensed",Barlow,system-ui,sans-serif}
+h2{font-size:20px;font-weight:600;margin:0 0 12px;letter-spacing:.01em}
+button,select{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:#1d232a;color:var(--ink);padding:0 16px;cursor:pointer}
+button:hover:not(:disabled){border-color:#3a434d}
+button:focus-visible,select:focus-visible{outline:2px solid var(--glow);outline-offset:2px}
+button:disabled{opacity:.4;cursor:not-allowed}
+button.pri{background:var(--glow);color:#04121b;border-color:var(--glow);font-weight:600}
+button.danger{color:var(--bad);border-color:#5a2a2a}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,14px)}
+.muted{color:var(--mute)}
+html.in-app .web-only,html:not(.in-app) .app-only{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{padding:18px 0 10px;border-bottom:1px solid var(--line)}
+.top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+h1{font-size:clamp(24px,4vw,34px);line-height:1.05;margin:0;font-weight:700}
+h1 small{display:block;font-size:15px;font-weight:500;color:var(--mute);margin-top:4px;font-family:Barlow,system-ui,sans-serif}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;background:#1a1f25;border:1px solid var(--line);font-size:14px;white-space:nowrap}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--mute)}
+.pill.on .dot{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.pill.busy .dot{background:var(--warn)}
+.controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
+.controls label{font-size:14px;color:var(--mute);display:flex;align-items:center;gap:6px}
+.controls label.model{font-size:15px;color:var(--ink);flex:1 1 100%}
+.controls label.model select{flex:1;max-width:520px}
+#envNote{margin:12px 0 0;font-size:14px;color:var(--warn)}
+#err{display:none;margin-top:12px;padding:12px 14px;border-radius:10px;background:#2a1517;border:1px solid #5a2a2a;color:#ffd6d6;font-size:15px}
+</style>
+<header>
+  <div class="wrap">
+    <div class="top">
+      <h1>Land Rover OBD2<small id="sub">Every model up to 2005 · fault codes with repair steps</small></h1>
+      <span class="pill" id="status"><span class="dot"></span><span id="statusText">Not connected</span></span>
+    </div>
+    <div class="controls">
+      <label class="model">Vehicle <select id="model" aria-label="Vehicle model"></select></label>
+    </div>
+    <div class="controls">
+      <button class="pri" id="btBle">Connect Bluetooth</button>
+      <button id="btUsb" class="web-only">Connect USB</button>
+      <label class="web-only">Baud <select id="baud"><option>38400</option><option>115200</option><option>9600</option><option>500000</option></select></label>
+      <button id="btDemo">Demo mode</button>
+      <button id="btDisc" disabled>Disconnect</button>
+      <button id="btUnits">Units: km/h · °C</button>
+    </div>
+    <p id="envNote" hidden></p>
+    <div id="err" role="alert"></div>
+  </div>
+</header>
+
+<style>
+.cluster{display:grid;grid-template-columns:minmax(0,1fr) 150px minmax(0,1fr);gap:12px;align-items:center;padding:22px 0 10px}
+.dial svg{width:100%;height:auto;display:block;max-width:440px;margin:0 auto}
+.g-track{fill:none;stroke:#262c33;stroke-width:6}
+.g-red{fill:none;stroke:var(--bad);stroke-width:6}
+.g-maj{stroke:var(--ink);stroke-width:2.2}
+.g-min{stroke:#59636e;stroke-width:1.2}
+.g-num{fill:#c9d2da;font:600 12px "Barlow Semi Condensed",sans-serif;text-anchor:middle;dominant-baseline:middle}
+.needle line{stroke:var(--glow);stroke-width:3.5;stroke-linecap:round;filter:drop-shadow(0 0 3px rgba(123,211,137,.7))}
+.needle{transform-origin:100px 100px;transform-box:view-box;transition:transform .3s ease-out}
+.g-hub{fill:#0d1013;stroke:var(--glow);stroke-width:2}
+.g-val{fill:var(--ink);font:700 24px "Barlow Semi Condensed",sans-serif;text-anchor:middle}
+.g-unit{fill:var(--mute);font:500 11px Barlow,sans-serif;text-anchor:middle}
+.mid{display:flex;flex-direction:column;gap:8px;align-items:stretch;text-align:center}
+.lamp{border:1px solid var(--line);border-radius:12px;padding:10px 6px;background:var(--panel)}
+.lamp svg{width:40px;height:30px;display:block;margin:0 auto 4px}
+.lamp .lbl{font-size:13px;color:var(--mute)}
+.lamp b{display:block;font:600 20px "Barlow Semi Condensed",sans-serif;white-space:nowrap}
+#mil svg path{fill:#39414a}
+#mil.lit svg path{fill:var(--warn);filter:drop-shadow(0 0 6px var(--warn))}
+#mil.lit b{color:var(--warn)}
+@media(max-width:700px){.cluster{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.mid{grid-column:1/-1;order:3;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.mid .lamp:last-child{grid-column:1/-1}}
+</style>
+<style>
+.mcard{margin:16px 0 14px;display:grid;gap:6px}
+.badge{display:inline-block;padding:4px 10px;border-radius:999px;font-size:13px;font-weight:600;width:fit-content}
+.badge.full{background:#173322;color:var(--ok)}.badge.ecu{background:#33280f;color:var(--warn)}.badge.none{background:#2a1517;color:#ffb3b3}
+.mcard h2{margin:0}.mcard p{margin:0;font-size:15px}
+html.nolive .live{display:none!important}
+html.nolive #btBle,html.nolive #btUsb,html.nolive #btDemo,html.nolive #btDisc,html.nolive #envNote,html.nolive .controls label:has(#baud),html.nolive #status{display:none!important}
+.probs details{border-top:1px solid var(--line)}
+.probs details:first-of-type{border-top:0}
+.probs summary{font-weight:600}
+.probs p{margin:0 0 12px;font-size:15px}
+.fix{margin-top:6px;font-size:14.5px}
+.fix summary{min-height:36px;font-size:14px;color:var(--glow);font-weight:600}
+.fix ol{margin:4px 0 8px;padding-left:20px}
+.fix .tip{border-left:3px solid var(--glow);padding:4px 10px;margin:6px 0;color:var(--ink)}
+</style>
+<main class="wrap">
+<section class="card mcard" id="mcard" aria-live="polite"></section>
+<section class="cluster live" aria-label="Instrument cluster">
+  <div class="dial" id="gRpm"></div>
+  <div class="mid">
+    <div class="lamp" id="mil"><svg viewBox="0 0 40 30" aria-hidden="true"><path d="M8 9h6V6h10v3h4l3 3h3v-2h3v12h-3v-2h-3l-3 4H12l-4-4H5v4H2V12h3v-3z"/></svg><span class="lbl">Check engine</span><b id="milTxt">—</b></div>
+    <div class="lamp"><span class="lbl">Intake vacuum</span><b id="vac">—</b></div>
+    <div class="lamp"><span class="lbl">Coolant</span><b id="coolMid">—</b></div>
+    <div class="lamp"><span class="lbl">Battery</span><b id="volt">—</b></div>
+    <div class="lamp"><span class="lbl">Fuel</span><b id="fuelMid">—</b></div>
+  </div>
+  <div class="dial" id="gSpd"></div>
+</section>
+
+<style>
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:8px 0 22px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.tile .lbl{font-size:13px;color:var(--mute)}
+.tile b{display:block;font:600 26px/1.15 "Barlow Semi Condensed",sans-serif;white-space:nowrap}
+.tile b small{font-size:14px;color:var(--mute);font-weight:500;margin-left:3px}
+.tile.na b{color:#4a535d;font-size:16px;font-weight:500}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+@media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
+.bar{display:grid;grid-template-columns:7.5em minmax(0,1fr) 4.5em;gap:10px;align-items:center;margin:8px 0;font-size:15px}
+.bar .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.track{position:relative;height:12px;background:#0f1216;border-radius:6px;overflow:hidden}
+.track.c::after{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:#4a535d}
+.fill{position:absolute;top:0;bottom:0;border-radius:6px;background:var(--glow);transition:all .3s}
+.hint{font-size:14px;color:var(--mute);margin:10px 0 0;padding-top:10px;border-top:1px solid var(--line)}
+.hint.warn{color:var(--warn)}
+</style>
+<section class="tiles live" id="tiles" aria-label="Engine readings"></section>
+
+<section class="grid live">
+  <div class="card">
+    <h2>Fuel trims</h2>
+    <div id="trims"></div>
+    <p class="hint" id="trimHint">Fuel trims show how much the engine computer is adding (+) or removing (−) fuel. Four-cylinder and in-line engines have one bank; V6 and V8 engines have two. A total (short + long) within ±10% is normal.</p>
+  </div>
+  <div class="card">
+    <h2>Lambda &amp; oxygen sensors</h2>
+    <div id="o2"><p class="muted">Connect to see which sensors your engine reports.</p></div>
+    <p class="hint">Older Land Rovers use narrowband oxygen sensors: when warm, the upstream sensors (S1) should switch quickly between about 0.1 and 0.9 V. That switching is normal; a sensor stuck high, stuck low or switching slowly is worn. Newer models may report the upstream sensor as lambda instead: 1.00 is ideal, below is rich, above is lean. The downstream sensors (S2) check the catalytic converters and should stay fairly steady, around 0.6–0.8 V.</p>
+  </div>
+</section>
+
+<style>
+.chartHead{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:8px}
+.chartHead h2{margin:0}
+.fig{position:relative;height:260px}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+</style>
+<section class="card live" style="margin-bottom:14px">
+  <div class="chartHead">
+    <h2>Live graph · last 60 s</h2>
+    <div class="row">
+      <select id="series" aria-label="Value to graph"></select>
+      <button id="btRec">Start recording</button>
+      <button id="btCsv" disabled>Save CSV</button>
+      <button id="btCopy" disabled>Copy CSV</button>
+    </div>
+  </div>
+  <div class="fig"><canvas id="chart"></canvas></div>
+  <p class="muted" id="recInfo" style="font-size:14px;margin:8px 0 0">Recording saves every reading to a spreadsheet file you can share with a mechanic.</p>
+</section>
+
+<style>
+.codes{list-style:none;margin:0;padding:0}
+.codes>li{display:grid;grid-template-columns:5.2em minmax(0,1fr);gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.codes>li:last-child{border-bottom:0}
+.codes code{font:700 18px "Barlow Semi Condensed",sans-serif;color:var(--warn)}
+.codes .pend code{color:#ffd27a}
+.codes small{display:block;color:var(--mute);font-size:13px}
+.mon{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;font-size:15px}
+.mon span:nth-child(even){text-align:right;white-space:nowrap}
+.ok{color:var(--ok)}.inc{color:var(--warn)}
+dl.info{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:6px 12px;margin:0;font-size:15px}
+dl.info dt{color:var(--mute)}dl.info dd{margin:0;overflow-wrap:anywhere}
+</style>
+<section class="grid live">
+  <div class="card">
+    <h2>Trouble codes</h2>
+    <div class="row" style="margin-bottom:10px">
+      <button id="btCodes" disabled>Read codes</button>
+      <button id="btFreeze" disabled>Freeze frame</button>
+      <button id="btClear" class="danger" disabled>Clear codes</button>
+    </div>
+    <div id="codes"><p class="muted">Connect, then tap “Read codes”. Stored codes turn on the check-engine light. Pending codes are faults seen once that haven’t been confirmed yet. Each code comes with likely causes and repair steps.</p></div>
+    <div id="freeze"></div>
+  </div>
+  <div class="card">
+    <h2>Emissions readiness</h2>
+    <div id="ready"><p class="muted">Shows whether the engine’s self-tests have finished. Inspection stations check this. Monitors reset to “incomplete” after codes are cleared or the battery is disconnected.</p></div>
+    <h2 style="margin-top:20px">Vehicle &amp; adapter</h2>
+    <dl class="info" id="info"><dt>VIN</dt><dd>—</dd><dt>Protocol</dt><dd>—</dd><dt>Adapter</dt><dd>—</dd><dt>PIDs supported</dt><dd>—</dd></dl>
+  </div>
+</section>
+
+<style>
+.help{font-size:15px}
+.help h3{font-size:17px;margin:16px 0 6px}
+.help ul{margin:0;padding-left:20px}
+.help li{margin:4px 0}
+pre#log{background:#0a0c0e;border:1px solid var(--line);border-radius:10px;padding:10px;max-height:260px;overflow:auto;font-size:12.5px;color:#a8b3bd;white-space:pre-wrap;overflow-wrap:anywhere}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;padding:16px;z-index:10}
+.modal.open{display:flex}
+.modal .box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;max-width:440px}
+.modal h3{margin:0 0 8px;font-size:20px}
+footer{padding:20px 0 40px;font-size:13px;color:var(--mute)}
+</style>
+<section class="card probs" style="margin-bottom:14px">
+  <h2 id="probTitle">Known problems and fixes</h2>
+  <div id="probs"></div>
+</section>
+<section class="card help" style="margin-bottom:14px">
+  <h2>Setup</h2>
+  <details open>
+    <summary>What you need and how to connect</summary>
+    <ul class="app-only">
+      <li><b>Port:</b> <span class="mPort"></span></li>
+      <li><b>Ignition:</b> turn the key to position II (dash lights on), or start the engine. The first connection can take 10–20 seconds on older models while the adapter finds the right protocol.</li>
+      <li><b>Unplug when parked:</b> some adapters stay powered with the car off. If you park for days at a time, unplug it so it doesn’t drain the battery.</li>
+      <li><b>Classic adapters:</b> pair it once in Android’s Bluetooth settings first (the PIN is usually 1234 or 0000), or tap “Pair an adapter” in the list that opens. After that, tap “Connect Bluetooth” and pick it from the paired devices.</li>
+      <li><b>Bluetooth LE adapters:</b> don’t pair them. Tap “Connect Bluetooth” and pick the adapter when it appears in the list.</li>
+      <li><b>Permission:</b> allow “Nearby devices” when Android asks. The app only uses it to find your adapter. The screen stays on while the app is open.</li>
+    </ul>
+    <ul class="web-only">
+      <li><b>Adapter:</b> an ELM327-compatible OBD2 adapter. For phones it must be <b>Bluetooth LE (BLE / “Bluetooth 4.0”)</b>, for example a Vgate iCar Pro BLE, Veepeak OBDCheck BLE or OBDLink CX. Older “classic Bluetooth” adapters that pair in phone settings with a PIN can’t be used from a web page. For a laptop, a USB ELM327 cable works too.</li>
+      <li><b>Port:</b> <span class="mPort"></span></li>
+      <li><b>Ignition:</b> turn the key to position II (dash lights on), or start the engine. The first connection can take 10–20 seconds on older models while the adapter finds the right protocol.</li>
+      <li><b>Unplug when parked:</b> some adapters stay powered with the car off. If you park for days at a time, unplug it so it doesn’t drain the battery.</li>
+      <li><b>Browser:</b> Chrome on Android, or Chrome / Edge on a Windows, Mac, Linux or ChromeOS computer. iPhone browsers (Safari and Chrome) don’t support Bluetooth for web pages. On iPhone, use the free Bluefy browser.</li>
+      <li><b>Bluetooth:</b> don’t pair the adapter in your phone’s Bluetooth settings. Tap “Connect Bluetooth” here and pick it from the list. Location permission may also need to be on in Android.</li>
+    </ul>
+  </details>
+  <details>
+    <summary id="cantSum">What this can’t read</summary>
+    <div id="cant"></div>
+  </details>
+  <details>
+    <summary>Raw adapter log (for troubleshooting)</summary>
+    <pre id="log">No traffic yet.</pre>
+  </details>
+</section>
+<footer>Readings come straight from the engine computer through your adapter. Use them to help with diagnosis, not as a replacement for a mechanic. Don’t use the dashboard while driving. Demo mode shows simulated data.</footer>
+</main>
+
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+  <div class="box">
+    <h3 id="mTitle">Clear trouble codes?</h3>
+    <p>This turns off the check-engine light and erases stored codes and freeze-frame data. It also resets the emissions readiness monitors, so the car won’t pass an emissions inspection until it has been driven through its self-tests again. It doesn’t fix the underlying problem.</p>
+    <p class="muted" style="font-size:14px">Best done with the ignition on and the engine off.</p>
+    <div class="row" style="justify-content:flex-end;margin-top:14px">
+      <button id="mCancel">Cancel</button>
+      <button id="mOk" class="danger">Clear codes</button>
+    </div>
+  </div>
+</div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const hex=n=>n.toString(16).toUpperCase().padStart(2,'0');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- PID definitions (SAE J1979 mode 01) ---------- */
+const pct=b=>b[0]*100/255, trim=b=>(b[0]-128)*100/128, o2v=b=>b[0]/200, w16=b=>b[0]*256+b[1], lam=b=>w16(b)*2/65536;
+const PIDS={
+  '04':{n:'Engine load',u:'%',f:pct,d:0},
+  '05':{n:'Coolant temp',t:'temp',f:b=>b[0]-40},
+  '06':{n:'Short-term trim',u:'%',f:trim,d:1},
+  '07':{n:'Long-term trim',u:'%',f:trim,d:1},
+  '08':{n:'Short-term trim B2',u:'%',f:trim,d:1},
+  '09':{n:'Long-term trim B2',u:'%',f:trim,d:1},
+  '0B':{n:'Manifold pressure',u:'kPa',f:b=>b[0],d:0},
+  '0C':{n:'RPM',u:'rpm',f:b=>w16(b)/4,d:0},
+  '0D':{n:'Speed',t:'speed',f:b=>b[0]},
+  '0E':{n:'Timing advance',u:'°',f:b=>b[0]/2-64,d:1},
+  '0F':{n:'Intake air temp',t:'temp',f:b=>b[0]-40},
+  '10':{n:'Mass airflow',u:'g/s',f:b=>w16(b)/100,d:1},
+  '11':{n:'Throttle',u:'%',f:pct,d:0},
+  '1F':{n:'Run time',u:'s',f:w16,d:0},
+  '2F':{n:'Fuel level',u:'%',f:pct,d:0},
+  '33':{n:'Barometer',u:'kPa',f:b=>b[0],d:0},
+  '3C':{n:'Catalyst temp',t:'temp',f:b=>w16(b)/10-40},
+  '42':{n:'ECU voltage',u:'V',f:b=>w16(b)/1000,d:1},
+  '43':{n:'Absolute load',u:'%',f:b=>w16(b)*100/255,d:0},
+  '44':{n:'Commanded lambda',u:'λ',f:lam,d:3},
+  '46':{n:'Outside air temp',t:'temp',f:b=>b[0]-40},
+  '5C':{n:'Oil temp',t:'temp',f:b=>b[0]-40}
+};
+const O2NAME=['B1 S1','B1 S2','B1 S3','B1 S4','B2 S1','B2 S2','B2 S3','B2 S4'];
+for(let i=0;i<8;i++){
+  PIDS[hex(0x14+i)]={n:'O2 '+O2NAME[i],u:'V',f:o2v,d:2,o2:i};
+  PIDS[hex(0x24+i)]={n:'Lambda '+O2NAME[i],u:'λ',f:lam,d:3,o2:i,wb:true};
+  PIDS[hex(0x34+i)]={n:'Lambda '+O2NAME[i],u:'λ',f:lam,d:3,o2:i,wb:true};
+}
+const TILE_IDS=['0F','04','11','10','0E','0B','3C','43','46','33','5C','1F'];
+const FAST=['0C','0D','0B','11','04'];
+const PROTO={'1':'SAE J1850 PWM','2':'SAE J1850 VPW','3':'ISO 9141-2','4':'ISO 14230-4 KWP (5-baud init)','5':'ISO 14230-4 KWP (fast init)','6':'ISO 15765-4 CAN 11-bit 500k','7':'ISO 15765-4 CAN 29-bit 500k','8':'ISO 15765-4 CAN 11-bit 250k','9':'ISO 15765-4 CAN 29-bit 250k','A':'SAE J1939'};
+
+/* ---------- Generic SAE code descriptions ---------- */
+const DTC={P0100:'Air flow sensor circuit',P0101:'Air flow sensor range/performance',P0102:'Air flow sensor low input',P0103:'Air flow sensor high input',P0110:'Intake air temperature sensor circuit',P0115:'Coolant temperature sensor circuit',P0116:'Coolant temperature sensor range/performance',P0117:'Coolant temperature sensor low input',P0118:'Coolant temperature sensor high input',P0120:'Throttle position sensor circuit',P0121:'Throttle position sensor range/performance',P0125:'Engine slow to reach closed-loop temperature',P0128:'Coolant below thermostat temperature (thermostat)',
+P0130:'Oxygen sensor circuit (bank 1 sensor 1)',P0131:'Oxygen sensor low voltage (B1 S1)',P0132:'Oxygen sensor high voltage (B1 S1)',P0133:'Oxygen sensor slow response (B1 S1)',P0134:'Oxygen sensor no activity (B1 S1)',P0135:'Oxygen sensor heater circuit (B1 S1)',P0136:'Oxygen sensor circuit (B1 S2)',P0137:'Oxygen sensor low voltage (B1 S2)',P0138:'Oxygen sensor high voltage (B1 S2)',P0139:'Oxygen sensor slow response (B1 S2)',P0141:'Oxygen sensor heater circuit (B1 S2)',P0150:'Oxygen sensor circuit (B2 S1)',P0151:'Oxygen sensor low voltage (B2 S1)',P0153:'Oxygen sensor slow response (B2 S1)',P0155:'Oxygen sensor heater circuit (B2 S1)',P0161:'Oxygen sensor heater circuit (B2 S2)',
+P0171:'System too lean (bank 1)',P0172:'System too rich (bank 1)',P0174:'System too lean (bank 2)',P0175:'System too rich (bank 2)',P0200:'Injector circuit',P0230:'Fuel pump primary circuit',P0300:'Random/multiple cylinder misfire',P0325:'Knock sensor circuit',P0335:'Crankshaft position sensor circuit',P0336:'Crankshaft position sensor range/performance',P0340:'Camshaft position sensor circuit',P0400:'EGR flow',P0401:'EGR flow insufficient',
+P0420:'Catalyst efficiency below threshold (bank 1)',P0430:'Catalyst efficiency below threshold (bank 2)',P0440:'EVAP system',P0441:'EVAP incorrect purge flow',P0442:'EVAP small leak detected',P0443:'EVAP purge valve circuit',P0446:'EVAP vent control',P0455:'EVAP large leak detected',P0456:'EVAP very small leak detected',P0500:'Vehicle speed sensor',P0505:'Idle control system',P0506:'Idle speed lower than expected',P0507:'Idle speed higher than expected',P0560:'System voltage',P0562:'System voltage low',P0563:'System voltage high',P0600:'Serial communication link',P0605:'Engine control module internal fault',
+P0700:'Transmission control system (the gearbox computer has a fault stored)',P0705:'Transmission range (selector) sensor circuit',P0715:'Gearbox input speed sensor',P0720:'Gearbox output speed sensor',P0730:'Incorrect gear ratio',P0740:'Torque converter clutch circuit',P1000:'Readiness tests not complete (Land Rover/Ford)'};
+for(let c=1;c<=8;c++)DTC['P030'+c]='Cylinder '+c+' misfire detected';
+const dtcText=c=>DTC[c]||(c[1]==='1'?'Manufacturer-specific code':'Not in the built-in list. Look up this code.');
+/* ---------- Land Rover models up to 2005 ----------
+   obd: 'full' = standard OBD2/EOBD, connects with an ELM327 adapter
+        'ecu'  = has an engine computer but uses Land Rover's own protocol (needs a specialist tool)
+        'none' = no on-board diagnostics */
+const PORT_GENERIC='The 16-pin diagnostic socket is usually under the dashboard on the driver’s side, below or beside the steering column. On some models it sits behind a small trim cover.';
+const ROVER_V8_PROBS=[
+  ['Overheating, coolant loss and slipped liners','Coolant level dropping, temperature gauge creeping up, bubbles or pressure in the header tank, a misfire when cold.','The Rover V8 doesn’t tolerate overheating: the cylinder liners can slip or the block can crack. Keep the cooling system perfect: check the viscous fan (it should resist turning by hand when the engine is warm), flush or replace a blocked radiator, fit a new thermostat and header tank cap, and replace soft hoses. If coolant keeps disappearing, have a combustion-gas (sniffer) test done on the coolant. A positive result usually means head gaskets at best, or a slipped liner that needs a rebuild with top-hat liners or a replacement block.'],
+  ['Vacuum and intake leaks','High or hunting idle, lean codes (P0171/P0174), a hissing sound.','Check the crankcase breather (PCV) hoses, which go hard and split, the brake servo hose and the plenum and intake manifold gaskets. A smoke test finds leaks fastest. Spraying carb cleaner around joints with the engine idling also works: the idle changes when you hit a leak.'],
+  ['Misfires from plugs and HT leads','Rough running, especially in damp weather; misfire codes.','Fit new plugs and good-quality HT leads as a set. In the dark with the engine running, look for sparks tracking along leads or across the coil packs or distributor cap. Distributor engines (up to about 1998) also need a cap and rotor arm check.'],
+  ['Oil leaks','Oil on the bell housing or the ground under the engine.','Rocker cover gaskets, the timing cover, the oil filter housing and the rear main seal are the usual places. Clean the engine, drive, then look for the highest wet point. Oil dripping onto the exhaust is a fire risk, so fix those first.'],
+  ['Ticking exhaust manifold','Ticking at cold start that fades as it warms; can upset oxygen sensor readings.','Blowing manifold gaskets or snapped manifold studs. Replace the gaskets and any broken studs. A leak before the oxygen sensors can cause false lean codes.']
+];
+const ROVER_V8_TIPS={
+  P0171:'On the Rover V8 the usual causes are perished breather (PCV) hoses, the plenum or intake gaskets, and on 1999-on engines the Bosch hot-film air flow sensor. Lean on both banks together points to something they share: the air flow sensor, fuel pressure or a large vacuum leak. One bank only points to a leak or sensor on that side.',
+  P0174:'On the Rover V8 the usual causes are perished breather (PCV) hoses, the plenum or intake gaskets, and on 1999-on engines the Bosch hot-film air flow sensor. Lean on both banks together points to something they share: the air flow sensor, fuel pressure or a large vacuum leak. One bank only points to a leak or sensor on that side.',
+  P0300:'On the Rover V8 start with plugs and HT leads, which are the cause far more often than coils or injectors. On distributor engines check the cap and rotor arm too.',
+  P0128:'Fix this promptly. A thermostat stuck open is harmless, but if the gauge ever reads high the Rover V8 can slip a liner. Fit a new thermostat and check the viscous fan.',
+  P0420:'Rule out misfires and exhaust leaks before buying catalysts. A misfiring Rover V8 overheats and destroys catalysts, so a new one would fail again.',
+  P0430:'Rule out misfires and exhaust leaks before buying catalysts. A misfiring Rover V8 overheats and destroys catalysts, so a new one would fail again.'
+};
+const VCU_PROB=['Viscous coupling (VCU) and rear diff (IRD) failure','Rumbling or vibration from the centre of the car, the rear end winding up or skipping on full lock, tyre scrub on tight turns.','The viscous coupling in the propshaft stiffens with age, and mismatched tyres speed this up. Always run four tyres of the same make, size and similar wear. A specialist can test the coupling (it should turn steadily under a set torque). A failed coupling can take the rear diff (IRD) and the gearbox’s transfer gears with it, so don’t ignore the symptoms. Fit a new or reconditioned coupling, and check the IRD.'];
+const TD5_PROBS=[
+  ['Oil wicking into the engine computer wiring','Misfire, rough running, low power, oil inside the engine computer connector.','Engine oil leaks past the injector wiring harness seal in the cylinder head and wicks along the wires to the engine computer. Replace the injector harness (the later type has a better seal) and clean the connectors with contact cleaner. Fitting an inline oil-stop loom section protects the computer. If it’s left, oil can reach the computer and ruin it.'],
+  ['Low power or limp mode','Sudden loss of power, especially under load; often no warning light.','First clean the boost (MAP) sensor on the intake manifold, which gets coated in oily residue. Then check the intercooler and turbo hoses for splits and loose clips, and the turbo wastegate actuator. A specialist tool reads the stored fault codes, which narrows it down quickly.'],
+  ['Fuel pressure and pump problems','Hard starting, cutting out, poor running when warm.','On Discovery 2s the fuel pressure regulator and its plastic pipe crack. On both models the in-tank fuel pump wears out. Check for diesel leaks around the regulator and cylinder head, and have the fuel pressure tested before replacing the pump.'],
+  ['Injector problems','Rattle, smoke, rough idle, oil level rising (diesel in the oil).','The Td5 uses unit injectors. A specialist tool can measure each injector’s balance. Replace faulty injectors with new copper washers and seals, and check the oil isn’t diluted with diesel.'],
+  ['Leaks and rust','Oil leaks, a rusting rear crossmember.','Rocker cover and sump gaskets leak. Check the chassis rear crossmember and outriggers for rot, which is common on both the Defender and Discovery 2.']
+];
+const TDI_PROBS=[
+  ['Timing belt','Belt failure stops the engine and can damage it.','Replace the timing belt, tensioner and idler on schedule, or straight away if the history is unknown. While it’s apart, check the crankshaft front oil seal and the camshaft seal for leaks, because oil ruins belts.'],
+  ['Injection pump and fuel leaks','Diesel smell, wet pump, hard starting, smoke.','The Bosch injection pump weeps from its top and side seals. A diesel specialist can reseal it. Check the fuel lift pump, filter and pipes for air leaks, which cause hard starting and stalling.'],
+  ['Turbo and oil leaks','Blue smoke, oil in the intake, low power.','Check turbo shaft play and for oil in the intercooler hoses. A blocked crankcase breather pushes oil past turbo seals, so clean the breather system first.'],
+  ['Overheating','Temperature gauge rising when towing or off road.','Check the viscous fan coupling, radiator (fins often clogged with mud), thermostat, water pump and header tank cap. A combustion-gas test on the coolant rules out a head gasket.'],
+  ['Clutch and gearbox','Heavy or slipping clutch, whining or jumping out of gear.','The clutch slave cylinder and its hydraulics are common culprits. R380 gearboxes whine when worn; check the oil level first. Loose gearbox mounts can make it jump out of gear.'],
+  ['Chassis and bulkhead rust','Holes in the rear crossmember, outriggers or footwells.','Inspect the chassis, rear crossmember, outriggers and the bulkhead footwells and door pillars. Repair sections and complete galvanised chassis are widely available.']
+];
+const AIR_SUSP_PROB=(n)=>['Air suspension faults','Car sinking overnight, a suspension warning, the compressor running constantly, stuck in one height.',`${n} air suspension faults can’t be read with an OBD2 adapter. They need a Land Rover tool or a dedicated air suspension tool. Typical causes: a leaking air spring (spray soapy water on the bags and listen), a worn compressor (its piston seal), a leaking valve block, or a faulty height sensor. Fix leaks first, because they wear out the compressor.`];
+const MODELS=[
+ {id:'series',name:'Series I, II & III (1948–1985)',eng:'2.0/2.25/2.6 petrol, 2.0/2.25 diesel',obd:'none',
+  note:'Series Land Rovers have no engine computer, so there’s nothing for an adapter to read. Use the known-problems guide below.',
+  probs:[
+   ['Carburettor problems','Hard starting, flat spots, rich smoke, poor fuel economy.','Check the float level and needle valve, clean the jets and set the idle mixture with the engine warm. Air leaks at the inlet manifold gasket and a worn throttle spindle also upset the mixture.'],
+   ['Ignition (points and condenser)','Misfire, cutting out when hot, hard starting.','Set the points gap and dwell, fit a new condenser, then set the timing with a strobe. Check the distributor cap, rotor arm, HT leads and plugs. An electronic ignition kit removes the need to keep adjusting the points.'],
+   ['Charging','Ignition light on, flat battery.','Check the fan belt tension, then the dynamo or alternator output and the control box. Many Series vehicles have been converted to an alternator, which is a worthwhile upgrade.'],
+   ['Swivel housings','Oil leaking from the front hubs, wandering steering.','Pitted chrome balls destroy the oil seals. Replace the chrome balls and seals, and set the swivel preload. Fill with the correct oil or grease for your housings.'],
+   ['Rear half-shafts and axles','A bang then no drive, or clunks from the back axle.','Series rear half-shafts can snap, especially on Series III 109s. Fit a stronger replacement shaft. Check the differential oil level and the propshaft UJs.'],
+   ['Chassis and bulkhead rust','Holes in the rear crossmember, outriggers, bulkhead footwells and door pillars.','Inspect underneath with a hammer and screwdriver. Repair sections, new bulkheads and galvanised chassis are all available.'],
+   ['Brakes','Pulling, long pedal travel.','Adjust the drum brakes, check the wheel cylinders for leaks and replace old flexible hoses. Bleed with fresh fluid.']
+  ]},
+ {id:'rrc',name:'Range Rover Classic (1970–1996)',eng:'3.5/3.9/4.2 V8, 2.4/2.5 diesel, 200Tdi/300Tdi',obd:'none',
+  note:'The Classic isn’t OBD2. Fuel-injected V8s from 1986 (Lucas 14CUX) store their own fault codes, which can be read with a 14CUX cable and the free RoverGauge program on a laptop. Use the known-problems guide below.',
+  probs:[
+   ...ROVER_V8_PROBS.slice(0,3),
+   ['14CUX injection faults','Rough idle, stalling when warm, poor running.','Check the air flow meter, the coolant and fuel temperature sensors, the idle stepper motor and the throttle position sensor (it needs setting to the right voltage). Use RoverGauge to read the stored fault codes and live sensor values.'],
+   AIR_SUSP_PROB('The Classic’s (later LSE and some 1993-on models)'),
+   ['Body rust','Rotting sills, boot floor, tailgate and inner wings.','Check the sills, boot floor, tailgate bottom and the inner wings around the suspension turrets.'],
+   ['Transfer box and diff lock','Clunks, a stuck diff-lock light, binding on tight turns.','Early Borg Warner transfer boxes have a viscous coupling that stiffens with age; later LT230 boxes have a manual diff lock. Check the oil level and the diff-lock switch and linkage.']
+  ]},
+ {id:'def-tdi',name:'Defender 200Tdi / 300Tdi (1990–1998)',eng:'2.5 200Tdi or 300Tdi diesel',obd:'none',
+  note:'These diesels are mechanically injected and have no engine computer, so there’s nothing for an adapter to read. Use the known-problems guide below.',
+  probs:TDI_PROBS},
+ {id:'def-td5',name:'Defender Td5 (1998–2006)',eng:'2.5 Td5 five-cylinder diesel',obd:'ecu',rpm:[5000,4250],
+  note:'The Td5 has an engine computer and a 16-pin socket, but it talks Land Rover’s own language, not standard OBD2. A normal OBD2 adapter gets little or nothing. Use a Land Rover tool such as a Nanocom Evolution, or a Land Rover specialist.',
+  probs:TD5_PROBS},
+ {id:'def-nas',name:'Defender 90 NAS V8 (1997, North America)',eng:'4.0 V8 (GEMS)',obd:'full',banks:2,rpm:[6000,5250],
+  note:'The 1997 North American Defender 90 has standard OBD2. 1994–95 NAS models use the older 14CUX injection and aren’t OBD2.',
+  probs:[...ROVER_V8_PROBS,TDI_PROBS[5]],tips:ROVER_V8_TIPS,demo:['0174']},
+ {id:'d1-tdi',name:'Discovery 1 Tdi, and V8s before 1996 (1989–1998)',eng:'200Tdi/300Tdi diesel, 3.5/3.9 V8',obd:'none',
+  note:'The Tdi diesels have no engine computer. V8s before 1996 use the Lucas 14CUX system, which isn’t OBD2 but can be read with a 14CUX cable and the free RoverGauge program. Use the known-problems guide below.',
+  probs:[...TDI_PROBS.slice(0,5),...ROVER_V8_PROBS.slice(0,1),['Body rust','Rust in the roof gutters, the rear door frame and the floor.','Check the roof gutters and alpine light seals for leaks, the rear door frame and the floor and chassis outriggers.']]},
+ {id:'d1-v8',name:'Discovery 1 V8 (1996–1998, North America)',eng:'4.0 V8 (GEMS)',obd:'full',banks:2,rpm:[6000,5250],
+  note:'North American Discovery 1 V8s from 1996 have standard OBD2. European V8s of this age generally don’t.',
+  probs:ROVER_V8_PROBS,tips:ROVER_V8_TIPS,demo:['0171','0174']},
+ {id:'p38-v8',name:'Range Rover P38 4.0 / 4.6 V8 (1994–2002)',eng:'4.0 or 4.6 V8 (GEMS to 1998, Bosch Motronic from 1999)',obd:'full',banks:2,rpm:[6000,5250],
+  note:'North American P38s have standard OBD2 from 1996. In Europe, OBD2 (EOBD) was required on petrol models from 2001, so earlier European cars may connect only partly or not at all. Air suspension, the BECM body computer and the heater controls need a Land Rover tool.',
+  probs:[...ROVER_V8_PROBS,AIR_SUSP_PROB('The P38’s'),
+   ['Heater blowing hot one side, cold the other','Uneven temperature left to right, clicking behind the dash.','The heater blend flap motors have plastic gears that strip. Replacement gear sets or motors are available. A Land Rover tool can run the heater self-test to show which one has failed.'],
+   ['Alarm, key fob and BECM problems','Car won’t unlock or start, “engine immobilised” message, battery draining.','Start with a fully charged battery and a new fob battery, then resynchronise the fob. Water leaks onto the BECM under the driver’s seat cause odd electrical faults, so check the carpet for damp.']],
+  tips:ROVER_V8_TIPS,demo:['0300','0302']},
+ {id:'p38-dse',name:'Range Rover P38 2.5 DSE diesel (1994–2002)',eng:'2.5 BMW six-cylinder turbo diesel',obd:'ecu',rpm:[5000,4250],
+  note:'The P38 diesel uses BMW’s diesel engine computer with its own protocol, not standard OBD2. Use a Land Rover or BMW-capable tool, or a specialist.',
+  probs:[['Cracked cylinder head','Coolant loss, overheating, white smoke.','The 2.5 diesel’s cylinder head can crack, usually after overheating. Keep the cooling system healthy (viscous fan, radiator, thermostat). A combustion-gas test confirms it; the fix is a new or reconditioned head.'],
+   ['Injection pump and glow plugs','Hard starting, smoke, low power.','The electronic injection pump can develop faults, and glow plugs fail with age. A specialist tool reads the stored codes and tests each glow plug.'],
+   AIR_SUSP_PROB('The P38’s')]},
+ {id:'d2-v8',name:'Discovery 2 V8 (1998–2004)',eng:'4.0 V8 (GEMS 1998, Bosch Motronic from 1999)',obd:'full',banks:2,rpm:[6000,5250],
+  note:'Discovery 2 V8s have standard OBD2 in North America, and EOBD in Europe from 2001. Earlier European cars may connect only partly. ABS, traction control, the rear self-levelling suspension (SLS) and the Active Cornering Enhancement (ACE) need a Land Rover tool.',
+  probs:[...ROVER_V8_PROBS,
+   ['ABS, traction control and hill descent warning lights together','The ABS, TC and HDC lights all on at once (“three amigos”).','Usually a wheel speed sensor, a dirty or damaged reluctor ring, the brake light switch, or the ABS modulator. A Land Rover tool reads the ABS codes. Check the brake light switch and the sensor wiring first.'],
+   ['Rear self-levelling (SLS) and ACE','Rear sagging; fluid leaks from the ACE system (hard, flat cornering).','The rear air springs and SLS compressor wear out. The ACE system leaks fluid from its pipes, valve block and actuators. Both need a Land Rover tool for full diagnosis.'],
+   TDI_PROBS[5]],
+  tips:ROVER_V8_TIPS,demo:['0171','0174']},
+ {id:'d2-td5',name:'Discovery 2 Td5 (1998–2004)',eng:'2.5 Td5 five-cylinder diesel',obd:'ecu',rpm:[5000,4250],
+  note:'The Td5 talks Land Rover’s own language, not standard OBD2, so a normal OBD2 adapter gets little or nothing. Use a Land Rover tool such as a Nanocom Evolution, or a Land Rover specialist.',
+  probs:TD5_PROBS},
+ {id:'fl-18',name:'Freelander 1.8 petrol (1997–2006)',eng:'1.8 K-series four-cylinder',obd:'full',banks:1,rpm:[7000,6250],
+  note:'European petrol Freelanders have EOBD from 2001. Earlier cars use the MEMS engine computer and may connect only partly or not at all.',
+  probs:[['Head gasket failure','Coolant loss with no visible leak, overheating, mayonnaise under the oil cap, white smoke.','The K-series head gasket is the Freelander 1.8’s best-known weakness. A combustion-gas test on the coolant confirms it. Fix it with the later multi-layer steel gasket, steel dowels and an updated oil rail, and have the head checked for flatness. Keep the coolant topped up and fix small leaks quickly, because running low on coolant is what kills the gasket.'],
+   VCU_PROB,
+   ['Coolant leaks','Coolant smell, low level.','Check the plastic coolant pipes and thermostat housing, the expansion tank and the radiator. Pressure-test the system to find small leaks.'],
+   ['Rear door and sunroof leaks','Damp carpets.','Check the sunroof drain tubes and the rear door seals.']],
+  tips:{P0128:'Fit a new thermostat, then watch the coolant level closely for a few weeks. On the K-series, steady coolant loss points to the head gasket.',P0300:'On the K-series, misfire together with coolant loss can mean head gasket failure. Rule out plugs and coils first, then have a combustion-gas test done.'},demo:['0128']},
+ {id:'fl-v6',name:'Freelander 2.5 V6 (2001–2006)',eng:'2.5 KV6',obd:'full',banks:2,rpm:[7000,6500],
+  note:'The V6 Freelander has standard OBD2/EOBD.',
+  probs:[['Timing belts','Belt failure wrecks the engine.','The KV6 has a main timing belt plus two rear camshaft belts, with tensioners and idlers. Replace them all on schedule, or now if the history is unknown. It’s a big job best done by a specialist.'],
+   ['Coolant leaks and overheating','Coolant loss, a sweet smell, overheating.','Plastic coolant pipes, the thermostat housing and the water pump leak. Pressure-test the system and keep it topped up; the V6 can suffer head gasket damage if it overheats.'],
+   ['Coil packs and plugs','Misfire, rough idle, flashing engine light.','The individual coil packs fail with age. Swap a coil to another cylinder and see if the misfire follows it.'],
+   ['Plastic intake manifold','Lean codes, hissing.','The plastic intake manifold and its gaskets can leak. A smoke test finds it.'],
+   VCU_PROB],
+  tips:{P0300:'On the KV6, coil packs are a common cause. Swap a coil to another cylinder and see if the misfire follows.',P0171:'Check the plastic intake manifold, its gaskets and the breather hoses.',P0174:'Check the plastic intake manifold, its gaskets and the breather hoses.'},demo:['0303']},
+ {id:'fl-diesel',name:'Freelander diesel: 2.0 di and Td4 (1997–2006)',eng:'2.0 L-series diesel (to 2000), 2.0 Td4 (from 2001)',obd:'ecu',rpm:[5000,4250],
+  note:'Early 2.0 di diesels use their own protocol. Td4s generally have standard EOBD from about 2004, so a later Td4 may connect; earlier ones usually need a Land Rover tool. You can try connecting, and the app will say if the engine computer doesn’t answer.',
+  probs:[VCU_PROB,
+   ['Low power or limp mode','Power drops suddenly, often under load.','Check the turbo and intercooler hoses for splits, clean or replace the air flow sensor, and check the EGR valve and its vacuum pipes. A specialist tool reads the stored codes.'],
+   ['Injectors and glow plugs','Hard starting, smoke, rough idle.','Have the injectors tested and replace failed glow plugs. Diesel leaking past injector seals shows as a diesel smell under the bonnet.']]},
+ {id:'l322-v8',name:'Range Rover L322 4.4 V8 (2002–2005)',eng:'4.4 BMW V8',obd:'full',banks:2,rpm:[7000,6200],
+  note:'The L322 V8 has standard OBD2/EOBD. Air suspension, the gearbox’s detailed codes and the body systems need a Land Rover or BMW-capable tool.',
+  probs:[['Coolant leaks','Coolant smell, low level, overheating.','The expansion tank, water pump, thermostat housing and plastic pipes leak with age. Pressure-test the system. Overheating can warp the cylinder heads, so don’t keep driving while it loses coolant.'],
+   ['Timing chain guides','A rattle at start-up from the front of the engine.','The plastic chain guides on this BMW V8 wear and crack. Left long enough, pieces can block the oil pickup or the chain can jump. A specialist can inspect the guides and replace them.'],
+   ['Vacuum and oil leaks','Lean codes, oil smell, smoke from the engine bay.','The valley pan (under the intake manifold), the intake gaskets, the crankcase vent valve and the rocker cover gaskets leak. Oil on the exhaust is a fire risk.'],
+   AIR_SUSP_PROB('The L322’s'),
+   ['Battery drain and electrical faults','Flat battery after a few days, warning lights.','Fit a good battery and keep it charged; low voltage causes many odd faults on this car. A parasitic drain test finds modules that stay awake.']],
+  tips:{P0171:'On the L322’s V8, check the crankcase vent valve and hoses, the intake gaskets and the air flow sensor(s).',P0174:'On the L322’s V8, check the crankcase vent valve and hoses, the intake gaskets and the air flow sensor(s).',P0128:'Fit a new thermostat. Check the coolant level often on this engine, because it doesn’t tolerate running low.'},demo:['0171']},
+ {id:'l322-td6',name:'Range Rover L322 3.0 Td6 (2002–2005)',eng:'3.0 BMW six-cylinder diesel',obd:'ecu',rpm:[5000,4250],
+  note:'Diesels this age often don’t answer standard OBD2, though later ones may report some data. You can try connecting; if the engine computer doesn’t answer, use a Land Rover or BMW-capable tool.',
+  probs:[['Low power and boost leaks','Limp mode, low power.','Check the turbo and intercooler hoses, the air flow sensor and the EGR valve.'],
+   ['Intake swirl flaps','A rattle or sudden engine damage.','Some BMW diesels of this family have intake swirl flaps that can work loose. Ask a specialist whether yours has them; many owners have them removed or blanked.'],
+   ['Injectors and glow plugs','Hard starting, smoke, rough idle.','Have the injectors tested for leak-back and replace failed glow plugs.'],
+   AIR_SUSP_PROB('The L322’s')]},
+ {id:'d3',name:'Discovery 3 / LR3 (2004–2005)',eng:'4.4 V8, 4.0 V6, 2.7 TDV6 diesel',obd:'full',banks:2,rpm:[7000,6000],
+  note:'The Discovery 3 has standard OBD2 on CAN. Air suspension, the electronic parking brake, Terrain Response and the body systems need a Land Rover tool.',
+  probs:[AIR_SUSP_PROB('The Discovery 3’s'),
+   ['Electronic parking brake faults','Parking brake warning, won’t release.','The electronic parking brake module and cable can fail. A Land Rover tool can release it, calibrate it and read its codes.'],
+   ['TDV6 crankshaft failure','Knocking, then sudden failure.','The 2.7 TDV6 is known for crankshaft failures. Change the oil and filter often with the correct oil, and investigate any knocking immediately.'],
+   ['Coolant leaks','Coolant loss, overheating.','Check the plastic coolant pipes, the thermostat housing and the radiator. On the TDV6, the coolant pipe under the intake (crossover pipe) can leak.']],
+  demo:['0420']},
+ {id:'rrs',name:'Range Rover Sport (2005)',eng:'4.4 V8, 4.2 supercharged V8, 2.7 TDV6 diesel',obd:'full',banks:2,rpm:[7000,6000],
+  note:'The Range Rover Sport has standard OBD2 on CAN. Air suspension, the electronic parking brake, Terrain Response and the body systems need a Land Rover tool.',
+  probs:[AIR_SUSP_PROB('The Range Rover Sport’s'),
+   ['Electronic parking brake faults','Parking brake warning, won’t release.','The electronic parking brake module and cable can fail. A Land Rover tool can release it, calibrate it and read its codes.'],
+   ['TDV6 crankshaft failure','Knocking, then sudden failure.','The 2.7 TDV6 is known for crankshaft failures. Change the oil and filter often with the correct oil, and investigate any knocking immediately.'],
+   ['Supercharged V8 coolant pump and intercooler','Overheating, low power.','The supercharger’s intercooler has its own coolant pump, which can fail. Check it runs, and check for coolant leaks.']],
+  demo:['0300']}
+];
+const OBD_LABEL={full:'Standard OBD2 — connects',ecu:'Engine computer, not standard OBD2',none:'No on-board diagnostics'};
+
+/* ---------- Repair guide for generic codes: likely causes (most likely first) and what to do ---------- */
+const FIX={
+ P0100:[['Air flow sensor or its wiring'],'Check the air flow sensor connector for corrosion, then test the sensor.'],
+ P0101:[['Air leak after the air flow sensor','Dirty or failing air flow sensor','Blocked air filter'],'Check the intake ducting between the sensor and the engine for splits and loose clips, and fit a clean air filter. Clean the sensor with MAF cleaner spray (don’t touch the element). If the code returns, replace the sensor.'],
+ P0102:[['Air flow sensor unplugged or connector corroded','Wiring fault','Failed air flow sensor'],'Check the connector and wiring to the sensor, then test or replace the sensor.'],
+ P0103:[['Failed air flow sensor','Wiring short'],'Check the wiring, then replace the sensor.'],
+ P0110:[['Intake air temperature sensor or wiring'],'Check the connector and wiring; replace the sensor (often built into the air flow sensor).'],
+ P0115:[['Coolant temperature sensor or wiring'],'Check the connector and wiring, then replace the sensor.'],
+ P0116:[['Coolant temperature sensor reading wrongly','Thermostat stuck open'],'Compare the coolant temperature reading here with the real temperature. Replace the sensor if it’s wrong, or the thermostat if the engine is slow to warm.'],
+ P0117:[['Coolant temperature sensor shorted or wiring shorted'],'Check the wiring, then replace the sensor.'],
+ P0118:[['Coolant temperature sensor unplugged or open circuit'],'Check the connector and wiring, then replace the sensor.'],
+ P0120:[['Throttle position sensor or wiring'],'Check the connector; on older cars the sensor may need its voltage set. Replace if faulty.'],
+ P0121:[['Worn throttle position sensor','Dirty throttle body'],'Clean the throttle body, check the sensor’s reading changes smoothly as the throttle opens, and replace if it jumps.'],
+ P0125:[['Thermostat stuck open','Coolant temperature sensor'],'Fit a new thermostat; check the coolant temperature reading.'],
+ P0128:[['Thermostat stuck open','Coolant temperature sensor','Low coolant'],'Check the coolant level. Watch the coolant temperature here on a drive: if it struggles to reach about 80–90 °C, fit a new thermostat.'],
+ P0130:[['Oxygen sensor ageing or failed (bank 1 sensor 1)','Wiring damage','Exhaust leak before the sensor'],'Check the sensor wiring for melted or chafed sections, and check for exhaust leaks. A sound sensor switches quickly between about 0.1 and 0.9 V at warm idle. Replace if it’s slow or stuck.'],
+ P0131:[['Exhaust or vacuum leak making it read lean','Failed sensor','Wiring short'],'Fix any exhaust or vacuum leaks first, then check the sensor and wiring.'],
+ P0132:[['Failed sensor','Wiring shorted to voltage','Engine running rich'],'Check the wiring, then the sensor. Look at the fuel trims for signs of running rich.'],
+ P0133:[['Ageing oxygen sensor (slow to switch)','Exhaust leak'],'Replace the upstream oxygen sensor.'],
+ P0134:[['Oxygen sensor not responding','Heater failed','Wiring open circuit'],'Check the wiring and connector, then replace the sensor.'],
+ P0135:[['Oxygen sensor heater failed','Blown fuse','Wiring'],'Check the oxygen sensor heater fuse and wiring. The heater element usually fails inside the sensor, so replace it.'],
+ P0136:[['Downstream oxygen sensor or wiring'],'Check the wiring, then replace the downstream sensor.'],
+ P0137:[['Exhaust leak near the downstream sensor','Failed sensor'],'Check for exhaust leaks, then replace the sensor.'],
+ P0138:[['Failed downstream sensor','Wiring short'],'Check the wiring, then replace the sensor.'],
+ P0139:[['Ageing downstream sensor'],'Replace the downstream oxygen sensor.'],
+ P0141:[['Downstream oxygen sensor heater failed','Fuse or wiring'],'Check the fuse and wiring, then replace the sensor.'],
+ P0150:[['Oxygen sensor ageing or failed (bank 2 sensor 1)','Wiring damage','Exhaust leak'],'Same checks as bank 1: wiring, exhaust leaks, then the sensor.'],
+ P0151:[['Exhaust or vacuum leak','Failed sensor'],'Fix leaks first, then check the sensor.'],
+ P0153:[['Ageing oxygen sensor (bank 2)'],'Replace the bank 2 upstream sensor.'],
+ P0155:[['Oxygen sensor heater failed (bank 2)'],'Check the fuse and wiring, then replace the sensor.'],
+ P0161:[['Downstream sensor heater failed (bank 2)'],'Check the fuse and wiring, then replace the sensor.'],
+ P0171:[['Vacuum leak (hoses, breather/PCV pipes, intake gaskets)','Dirty or failing air flow sensor','Low fuel pressure (filter, pump or regulator)','Exhaust leak before the oxygen sensor'],'Look at the fuel trims here. If they’re very positive at idle but closer to normal at 2,500 rpm, it’s a vacuum leak: check all hoses and do a smoke test. If they’re high at all speeds, check the air flow sensor and fuel pressure.'],
+ P0172:[['Leaking injector','Fuel pressure regulator stuck','Air flow sensor reading high','EVAP purge valve stuck open','Oil diluted with fuel'],'Check the fuel pressure and regulator, the purge valve, and smell the oil for fuel.'],
+ P0174:[['Vacuum leak (hoses, breather/PCV pipes, intake gaskets)','Dirty or failing air flow sensor','Low fuel pressure','Exhaust leak'],'Same checks as P0171. If both banks are lean, look at things they share: air flow sensor, fuel pressure, a large vacuum leak.'],
+ P0175:[['Leaking injector','Fuel pressure too high','Air flow sensor reading high','EVAP purge valve stuck open'],'Same checks as P0172.'],
+ P0200:[['Injector wiring or driver fault'],'Check the injector wiring and connectors.'],
+ P0230:[['Fuel pump relay or wiring'],'Check the fuel pump fuse, relay and wiring.'],
+ P0300:[['Worn spark plugs or HT leads','Failed coil','Vacuum leak','Low fuel pressure or a blocked injector','Low compression (head gasket, valves)'],'Start with plugs and leads. If the code names a cylinder, swap that cylinder’s coil or lead with a neighbour and see if the misfire moves. If it doesn’t move, check the injector, then do a compression test.'],
+ P0325:[['Knock sensor or wiring','Sensor loose'],'Check the knock sensor is tightened correctly and the wiring is intact; replace if needed.'],
+ P0335:[['Crankshaft position sensor','Wiring or connector','Damaged reluctor ring'],'Check the connector and wiring for oil contamination or damage, then replace the sensor. This sensor failing can stop the engine.'],
+ P0336:[['Crankshaft position sensor intermittent','Wiring'],'Check the wiring and connector, then replace the sensor.'],
+ P0340:[['Camshaft position sensor','Wiring'],'Check the connector and wiring, then replace the sensor.'],
+ P0400:[['EGR valve stuck or blocked','EGR vacuum pipes'],'Clean the EGR valve and its passages, and check the vacuum pipes.'],
+ P0401:[['EGR passages blocked with carbon','EGR valve stuck shut'],'Clean the EGR valve and its passages.'],
+ P0420:[['Worn catalytic converter (bank 1)','Misfires (which overheat catalysts)','Exhaust leak','Ageing downstream oxygen sensor'],'Fix any misfires and exhaust leaks first. Compare the downstream oxygen sensor with the upstream one here: if the downstream one switches as fast as the upstream one, the catalyst is worn out.'],
+ P0430:[['Worn catalytic converter (bank 2)','Misfires','Exhaust leak','Ageing downstream oxygen sensor'],'Same checks as P0420, for the other bank.'],
+ P0440:[['Fuel cap seal','EVAP pipes or charcoal canister','Purge or vent valve'],'Start with the fuel cap: check the seal and fit a new one if in doubt. Then check the EVAP pipes and canister for cracks.'],
+ P0441:[['Purge valve stuck or not opening','Blocked or split EVAP pipe'],'Check the purge valve and its pipes.'],
+ P0442:[['Fuel cap seal','Small crack in an EVAP pipe','Canister or valves'],'Fit a new fuel cap, clear the code and see if it returns. A smoke test finds small leaks.'],
+ P0443:[['Purge valve or its wiring'],'Check the connector and wiring, then replace the purge valve.'],
+ P0446:[['Vent valve or blocked canister vent'],'Check the vent valve and that the canister vent isn’t blocked with dirt.'],
+ P0455:[['Fuel cap missing or loose','Disconnected EVAP pipe'],'Check the cap is on and clicks, then check the EVAP pipes.'],
+ P0456:[['Fuel cap seal','Tiny EVAP leak'],'Fit a new fuel cap first. If it returns, have a smoke test done.'],
+ P0500:[['Vehicle speed sensor or wiring','ABS sensor (on later models)'],'Check the speedometer works. Check the sensor and its wiring.'],
+ P0505:[['Idle control valve dirty or failed','Vacuum leak'],'Clean the throttle body and idle control valve, and check for vacuum leaks.'],
+ P0506:[['Dirty throttle body or idle valve','Restricted air intake'],'Clean the throttle body and idle valve.'],
+ P0507:[['Vacuum leak','Idle control valve stuck open'],'Check for vacuum leaks, then clean or replace the idle valve.'],
+ P0560:[['Battery or charging fault','Corroded battery terminals'],'Check the battery voltage here: about 12.6 V engine off and 13.8–14.5 V running. Clean the terminals and test the battery and alternator.'],
+ P0562:[['Weak battery','Alternator not charging','Bad earth connection'],'Test the battery and alternator; clean and tighten battery and engine earth leads.'],
+ P0563:[['Alternator regulator overcharging'],'Check the running voltage here; above about 15 V points to the alternator regulator.'],
+ P0600:[['Communication fault between computers','Wiring'],'Check connectors and earths; may need a specialist tool.'],
+ P0605:[['Engine computer internal fault','Water or oil in the computer'],'Check the computer and its connectors for water or oil. A specialist can test or repair it.'],
+ P0700:[['The gearbox computer has stored its own code'],'Read the gearbox computer with a Land Rover tool to see the actual fault. Check the gearbox oil level and condition.'],
+ P0705:[['Gear selector switch out of adjustment or faulty'],'Check the selector switch adjustment and wiring.'],
+ P0715:[['Gearbox input speed sensor or wiring'],'Check the wiring, then the sensor.'],
+ P0720:[['Gearbox output speed sensor or wiring'],'Check the wiring, then the sensor.'],
+ P0730:[['Low or burnt gearbox oil','Worn gearbox'],'Check the gearbox oil level and condition first.'],
+ P0740:[['Torque converter clutch solenoid or wiring'],'Check the gearbox oil and wiring; a specialist can test the solenoid.'],
+ P1000:[['Readiness tests not finished yet'],'Not a fault. Drive normally for a few days and it clears itself.']
+};
+for(let c=1;c<=8;c++)FIX['P030'+c]=[['Worn spark plug or HT lead on that cylinder','Failed coil','Blocked or leaking injector','Low compression on that cylinder'],`Swap cylinder ${c}’s coil or HT lead with a neighbouring cylinder, clear the code and drive. If the misfire moves, replace the coil or lead. If it stays, check the plug, then the injector, then do a compression test.`];
+const PREFIX_HINT=c=>({P0:'Generic engine or emissions code.',P1:'Manufacturer-specific code: Land Rover (or BMW on the L322 and Freelander Td4) defines what it means. Look it up for your model or have a specialist read it with a Land Rover tool.',P2:'Generic engine or emissions code.',P3:'Generic or manufacturer code.',U0:'Communication fault between the car’s computers.',C0:'Chassis code (brakes, suspension).',B0:'Body code.'})[c.slice(0,2)]||'';
+
+
+/* ---------- State ---------- */
+const S={conn:null,connected:false,polling:false,isCAN:false,sup:new Set(),o2:[],vals:{},hist:{},volt:null,mil:null,rec:false,log:[],units:{speed:'kmh',temp:'c'},plan:{fast:[],slow:[]}};
+try{const u=JSON.parse(localStorage.getItem('lr-obd-units'));if(u&&u.speed)S.units=u}catch(e){}
+const supHex=h=>S.sup.has(parseInt(h,16));
+
+/* ---------- Raw log ---------- */
+const logLines=[];
+function logLine(t){logLines.push(t);if(logLines.length>300)logLines.shift();const el=$('#log');el.textContent=logLines.join('\n');el.scrollTop=el.scrollHeight}
+
+/* ---------- ELM327 link: one command at a time, response ends with '>' ---------- */
+let rx='',pending=null,chain=Promise.resolve();
+function onData(t){
+  rx+=t;
+  if(pending&&rx.includes('>')){
+    const i=rx.indexOf('>'),r=rx.slice(0,i);rx=rx.slice(i+1);
+    const p=pending;pending=null;clearTimeout(p.timer);p.resolve(r);
+  }
+}
+function rawSend(cmd,timeout){
+  return new Promise((resolve,reject)=>{
+    if(!S.conn)return reject(new Error('Not connected'));
+    rx='';
+    pending={resolve,reject,timer:setTimeout(()=>{pending=null;reject(new Error('No reply to '+cmd))},timeout)};
+    logLine('> '+cmd);
+    Promise.resolve(S.conn.write(cmd+'\r')).catch(e=>{if(pending){clearTimeout(pending.timer);pending=null}reject(e)});
+  });
+}
+function clean(r,cmd){
+  return r.replace(/\r/g,'\n').split('\n').map(s=>s.trim().toUpperCase())
+    .filter(s=>s&&s!==cmd&&!/^SEARCHING/.test(s)&&!/^BUS INIT/.test(s)).join('\n');
+}
+function send(cmd,timeout=3000){
+  const p=chain.then(()=>rawSend(cmd,timeout)).then(r=>{const c=clean(r,cmd);logLine('< '+(c.replace(/\n/g,' | ')||'(empty)'));return c});
+  chain=p.catch(()=>{});
+  return p;
+}
+const lines=r=>r.split('\n').map(l=>l.replace(/\s/g,'')).filter(Boolean);
+const bytes=h=>{const o=[];for(let i=0;i+2<=h.length;i+=2)o.push(parseInt(h.slice(i,i+2),16));return o.filter(n=>!isNaN(n))};
+function parse01(r,pid){for(const l of lines(r))if(l.startsWith('41'+pid))return bytes(l.slice(4));return null}
+
+/* ---------- Transports ---------- */
+async function connectBLE(){
+  const SVC=[0xfff0,0xffe0,0x18f0,'e7810a71-73ae-499d-8c15-faa9aef0c3f2'];
+  const dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:SVC});
+  setStatus('Connecting to '+(dev.name||'adapter')+'…','busy');
+  const gatt=await dev.gatt.connect();
+  let nC=null,wC=null;
+  for(const s of await gatt.getPrimaryServices()){
+    let n=null,w=null;
+    for(const c of await s.getCharacteristics()){
+      if(!n&&(c.properties.notify||c.properties.indicate))n=c;
+      if(!w&&(c.properties.write||c.properties.writeWithoutResponse))w=c;
+    }
+    if(n&&w){nC=n;wC=w;break}
+  }
+  if(!nC)throw new Error('This Bluetooth device doesn’t look like an OBD2 adapter (no serial service found).');
+  const dec=new TextDecoder(),enc=new TextEncoder();
+  await nC.startNotifications();
+  nC.addEventListener('characteristicvaluechanged',e=>onData(dec.decode(e.target.value)));
+  dev.addEventListener('gattserverdisconnected',()=>lostLink('The Bluetooth adapter disconnected.'));
+  return {name:dev.name||'Bluetooth adapter',
+    async write(s){const b=enc.encode(s);for(let i=0;i<b.length;i+=20){const ch=b.slice(i,i+20);if(wC.properties.writeWithoutResponse)await wC.writeValueWithoutResponse(ch);else await wC.writeValue(ch)}},
+    async close(){try{dev.gatt.disconnect()}catch(e){}}};
+}
+async function connectUSB(){
+  const port=await navigator.serial.requestPort();
+  await port.open({baudRate:+$('#baud').value});
+  const reader=port.readable.getReader(),writer=port.writable.getWriter(),dec=new TextDecoder(),enc=new TextEncoder();
+  let alive=true;
+  (async()=>{try{while(alive){const {value,done}=await reader.read();if(done)break;onData(dec.decode(value))}}catch(e){}if(alive)lostLink('The USB adapter disconnected.')})();
+  return {name:'USB adapter',write:s=>writer.write(enc.encode(s)),
+    async close(){alive=false;try{await reader.cancel()}catch(e){}try{reader.releaseLock();writer.releaseLock();await port.close()}catch(e){}}};
+}
+
+/* ---------- Android app: Bluetooth handled natively (classic SPP or BLE) ---------- */
+const APP=!!window.AndroidOBD;
+let nat=null;
+window.obdNative={
+  onStatus(m){if(nat)setStatus(m,'busy')},
+  onConnected(name){if(!nat)return;const n=nat;nat=null;n.resolve({name,write:s=>window.AndroidOBD.write(s),close(){window.AndroidOBD.disconnect()}})},
+  onData(t){onData(t)},
+  onClosed(r){if(nat){const n=nat;nat=null;n.reject(new Error(r))}else lostLink(r)},
+  onPickerClosed(){if(!nat)return;const n=nat;nat=null;const e=new Error('');e.name='NotFoundError';n.reject(e)},
+  onShareError(m){$('#recInfo').textContent='Couldn’t share the recording: '+m}
+};
+function connectNative(){return new Promise((resolve,reject)=>{nat={resolve,reject};window.AndroidOBD.connect()})}
+
+/* ---------- Demo vehicle: a simulated ELM327 on CAN (ISO 15765-4, 11-bit 500k) ---------- */
+function demoLink(){
+  const md=M();let stored=(md.demo||['0171']).slice(),pend=['0456'];const twoBank=md.banks===2;
+  const t0=performance.now(),rnd=(a)=>(Math.random()-.5)*a;
+  const enc2=v=>{const n=Math.max(0,Math.min(65535,Math.round(v)));return hex(n>>8)+hex(n&255)};
+  const enc1=v=>hex(Math.max(0,Math.min(255,Math.round(v))));
+  const supList=twoBank?[0x01,0x03,0x04,0x05,0x06,0x07,0x08,0x09,0x0B,0x0C,0x0D,0x0E,0x0F,0x10,0x11,0x13,0x14,0x15,0x18,0x19,0x1C,0x1F,0x20,0x2F,0x33,0x40,0x42,0x46]:[0x01,0x03,0x04,0x05,0x06,0x07,0x0B,0x0C,0x0D,0x0E,0x0F,0x10,0x11,0x13,0x15,0x1C,0x1F,0x20,0x2F,0x33,0x34,0x3C,0x40,0x42,0x43,0x44,0x46];
+  const bitmap=base=>{const b=[0,0,0,0];for(const p of supList){const i=p-base-1;if(i>=0&&i<32)b[i>>3]|=0x80>>(i&7)}return b.map(hex).join('')};
+  function sim(){
+    const t=(performance.now()-t0)/1000,spd=Math.max(0,60+40*Math.sin(t/14)+rnd(2));
+    const thr=Math.max(3,14+26*Math.cos(t/14)+rnd(3)),rpm=700+spd*15+thr*14+rnd(30);
+    const map=Math.min(99,28+thr*1.5)+rnd(1.5);
+    const cmd=thr>60?0.9:1.0;
+    return {t,spd,thr,rpm,map,cmd,load:15+thr*1.1,cool:Math.min(97,64+t*0.6)+rnd(.6),oil:Math.min(104,52+t*0.5),iat:24+thr*0.1+rnd(.6),
+      maf:2.6+rpm/1000*map/100*5.2,adv:9+spd/9-Math.max(0,map-100)/20+rnd(1),s1:1+3*Math.sin(t*1.3)+rnd(2),l1:4.7,
+      lam:cmd+0.012*Math.sin(t*5)+rnd(.004),o2:0.71+rnd(.03),cat:470+thr*4.5};
+  }
+  const tv=v=>enc1(v*128/100+128);
+  const codes=(m,a)=>m+hex(a.length)+a.join('');
+  function reply(c){
+    if(c==='ATZ')return 'ELM327 v2.1';
+    if(c==='ATRV')return (13.9+rnd(.2)).toFixed(1)+'V';
+    if(c==='ATDPN')return 'A6';
+    if(c.startsWith('AT'))return 'OK';
+    if(c==='0100')return '4100'+bitmap(0);
+    if(c==='0120')return '4120'+bitmap(0x20);
+    if(c==='0140')return '4140'+bitmap(0x40);
+    if(c==='03')return codes('43',stored);
+    if(c==='07')return codes('47',pend);
+    if(c==='04'){stored=[];pend=[];return '44'}
+    if(c==='0902'){const v='SALLTGM88YA000000',h=s=>[...s].map(ch=>hex(ch.charCodeAt(0))).join('');return ['014','0:490201'+h(v.slice(0,3)),'1:'+h(v.slice(3,10)),'2:'+h(v.slice(10))].join('\r')}
+    if(c==='020200')return stored.length?'420200'+stored[0]:'4202000000';
+    const s=sim();
+    const val={'01':(stored.length?enc1(0x80|stored.length):'00')+'07'+'65'+'04','04':enc1(s.load*2.55),'05':enc1(s.cool+40),'06':tv(s.s1),'07':tv(s.l1),'0B':enc1(s.map),'0C':enc2(s.rpm*4),'0D':enc1(s.spd),'0E':enc1((s.adv+64)*2),'0F':enc1(s.iat+40),'10':enc2(s.maf*100),'11':enc1(s.thr*2.55),'13':twoBank?'33':'03','14':enc1((0.45+0.4*Math.sin(s.t*6))*200)+'FF','15':enc1(s.o2*200)+'FF','18':enc1((0.45+0.4*Math.sin(s.t*5.3+1))*200)+'FF','19':enc1((s.o2-0.03)*200)+'FF','08':tv(s.s1+1.5+(stored.includes('0174')?6:0)),'09':tv(s.l1+(stored.includes('0174')?7:0)),'1C':'01','1F':enc2(s.t),'2F':enc1(58*2.55),'33':'63','34':enc2(s.lam*32768)+'8000','3C':enc2((s.cat+40)*10),'42':enc2(14000),'43':enc2(s.load*2.55),'44':enc2(s.cmd*32768),'46':enc1(4+40)};
+    if(c.length===4&&c.startsWith('01')&&val[c.slice(2)])return '41'+c.slice(2)+val[c.slice(2)];
+    if(c.length===6&&c.startsWith('02')&&c.endsWith('00')&&stored.length){const p=c.slice(2,4);const frz={'0C':enc2(780*4),'0D':enc1(0),'05':enc1(41+40),'04':enc1(18*2.55),'11':enc1(0),'0B':enc1(31),'06':tv(0.8),'07':tv(3.1),'0F':enc1(12+40),'10':enc2(260)};if(frz[p])return '42'+p+'00'+frz[p]}
+    return 'NO DATA';
+  }
+  return {name:'Demo vehicle',demo:true,write(s){const c=s.trim().toUpperCase().replace(/\s/g,'');setTimeout(()=>onData(reply(c)+'\r\r>'),20+Math.random()*30)},close(){}};
+}
+
+/* ---------- Connection lifecycle ---------- */
+function setStatus(t,cls){$('#statusText').textContent=t;$('#status').className='pill'+(cls?' '+cls:'')}
+function showErr(m){const e=$('#err');if(!m){e.style.display='none';return}e.textContent=m;e.style.display='block'}
+function setButtons(){
+  const c=S.connected;
+  const no=M().obd==='none';
+  $('#btBle').disabled=no||c||!(APP||'bluetooth' in navigator);$('#btUsb').disabled=no||c||!('serial' in navigator);$('#btDemo').disabled=no||c||M().obd==='ecu';$('#btDisc').disabled=!c;$('#model').disabled=c;
+  for(const id of ['#btCodes','#btFreeze','#btClear'])$(id).disabled=!c;
+}
+async function connect(kind){
+  showErr('');
+  if(M().obd==='none'&&kind!=='demo')return;
+  try{
+    setStatus('Choose your adapter…','busy');
+    S.conn=kind==='ble'?await (APP?connectNative():connectBLE()):kind==='usb'?await connectUSB():demoLink();
+    S.connected=true;setButtons();
+    await init();
+    S.polling=true;setStatus('Live · '+S.conn.name,'on');
+    pollLoop();
+    readCodes();
+  }catch(e){
+    const msg=e&&e.name==='NotFoundError'?'':e&&e.name==='SecurityError'?'This viewer blocks Bluetooth and USB. Demo mode works here. For live data, open the dashboard file from a web link in Bluefy (iPhone) or Chrome.':(e&&e.message)||String(e);
+    await disconnect();
+    if(msg)showErr(msg);
+  }
+}
+async function disconnect(){
+  S.connected=false;S.polling=false;
+  if(pending){clearTimeout(pending.timer);const p=pending;pending=null;p.reject(new Error('Disconnected'))}
+  rx='';
+  const c=S.conn;S.conn=null;
+  if(c)try{await c.close()}catch(e){}
+  setStatus('Not connected');setButtons();
+}
+function lostLink(msg){if(S.connected){disconnect();showErr(msg)}}
+
+async function init(){
+  setStatus('Resetting adapter…','busy');
+  let r;
+  try{r=await send('ATZ',5000)}catch(e){r=await send('ATZ',5000)}
+  await sleep(300);
+  const ver=(r.match(/ELM327[^\n]*/)||[r.split('\n').pop()||'ELM327'])[0];
+  for(const c of ['ATE0','ATL0','ATS0','ATH0','ATAT1','ATSP0'])await send(c);
+  setStatus('Contacting engine computer… (up to 15 s)','busy');
+  r=await send('0100',25000);
+  if(!lines(r).some(l=>l.startsWith('4100')))throw new Error(M().obd==='ecu'?'The engine computer didn’t answer standard OBD2 ('+(r||'no reply')+'). That’s expected on this model: it needs a Land Rover tool. The known-problems guide below still applies.':'The adapter couldn’t reach the engine computer ('+(r||'no reply')+'). Turn the key to position II or start the engine, check the adapter is pushed fully into the port, then try again. Older models can take up to 20 seconds to answer.');
+  S.sup=new Set();addBitmap(r,0);
+  if(S.sup.has(0x20)){addBitmap(await send('0120',5000),0x20);if(S.sup.has(0x40))addBitmap(await send('0140',5000),0x40)}
+  const dp=(await send('ATDPN')).replace(/[^0-9A-F]/g,'').replace(/^A(?=.)/,'');
+  S.isCAN=['6','7','8','9'].includes(dp);
+  S.o2=[];
+  let present=0xFF;
+  if(S.sup.has(0x13)){const b=parse01(await send('0113'),'13');if(b)present=b[0]}
+  for(let i=0;i<8;i++){
+    if(!(present&(1<<i)))continue;
+    const p=[0x34+i,0x24+i,0x14+i].find(x=>S.sup.has(x)); // prefer wideband readings when offered
+    if(p)S.o2.push(hex(p));
+  }
+  let vin='Not reported';
+  try{const v=parseVIN(await send('0902',6000));if(v)vin=v}catch(e){}
+  S.plan.fast=FAST.filter(supHex);
+  S.plan.slow=Object.keys(PIDS).filter(p=>supHex(p)&&!FAST.includes(p)&&(PIDS[p].o2===undefined||S.o2.includes(p)));
+  S.vals={};S.hist={};
+  $('#info').innerHTML=`<dt>VIN</dt><dd>${esc(vin)}</dd><dt>Protocol</dt><dd>${esc(PROTO[dp]||'Unknown ('+dp+')')}</dd><dt>Adapter</dt><dd>${esc(S.conn.name)} · ${esc(ver)}</dd><dt>PIDs supported</dt><dd>${S.sup.size} (polling ${S.plan.fast.length+S.plan.slow.length})</dd>`;
+  buildTiles();buildTrims();buildO2();buildSeries();
+  await readStatus();
+}
+function addBitmap(r,base){
+  for(const l of lines(r)){
+    if(!l.startsWith('41'+hex(base)))continue;
+    const b=bytes(l.slice(4)).slice(0,4);
+    b.forEach((v,j)=>{for(let k=0;k<8;k++)if(v&(0x80>>k))S.sup.add(base+j*8+k+1)});
+  }
+}
+function parseVIN(r){
+  let ls=lines(r),data='';
+  if(ls.some(l=>/^[0-9A-F]:/.test(l))){const j=ls.filter(l=>/^[0-9A-F]:/.test(l)).map(l=>l.slice(2)).join('');const i=j.indexOf('4902');if(i>=0)data=j.slice(i+6)}
+  else for(const l of ls)if(l.startsWith('4902'))data+=l.slice(6);
+  const s=bytes(data).map(n=>String.fromCharCode(n)).join('').replace(/[^A-HJ-NPR-Z0-9]/g,'');
+  return s.length>=17?s.slice(-17):null;
+}
+
+/* ---------- Polling ---------- */
+let errCount=0;
+async function readPid(p){
+  try{
+    const b=parse01(await send('01'+p),p);
+    if(b&&b.length){const v=PIDS[p].f(b);S.vals[p]=v;pushHist(p,v);if(p==='0B'){const vc=Math.max(0,(S.vals['33']??101)-v);S.vals.vac=vc;pushHist('vac',vc)}}
+    errCount=0;
+  }catch(e){
+    if(!S.connected)throw e;
+    if(++errCount>=6){lostLink('The adapter stopped responding. Check the ignition is on and reconnect.');throw e}
+  }
+}
+async function readVolt(){
+  try{const m=(await send('ATRV')).match(/(\d+(\.\d+)?)V/);if(m){S.volt=+m[1];pushHist('volt',S.volt)}}catch(e){}
+}
+async function readStatus(){
+  try{
+    const b=parse01(await send('0101'),'01');
+    if(!b||b.length<4)return;
+    S.mil={on:!!(b[0]&0x80),n:b[0]&0x7F};
+    const cont=[['Misfire',0],['Fuel system',1],['Components',2]],nc=['Catalyst','Heated catalyst','EVAP system','Secondary air','A/C refrigerant','O2 sensors','O2 sensor heaters','EGR'];
+    let h='';
+    for(const [n,i] of cont)if(b[1]&(1<<i))h+=row(n,!(b[1]&(1<<(i+4))));
+    if(!(b[1]&0x08))nc.forEach((n,i)=>{if(b[2]&(1<<i))h+=row(n,!(b[3]&(1<<i)))});
+    const inc=(h.match(/class="inc"/g)||[]).length;
+    $('#ready').innerHTML=`<div class="mon">${h}</div><p class="hint ${inc?'warn':''}">${inc?inc+' monitor'+(inc>1?'s':'')+' not finished yet. Normal driving (mixed city and highway over a few days) completes them.':'All supported monitors are complete.'}</p>`;
+    renderMil();
+  }catch(e){}
+  function row(n,done){return `<span>${n}</span><span class="${done?'ok':'inc'}">${done?'Complete':'Incomplete'}</span>`}
+}
+async function pollLoop(){
+  let i=0,cyc=0;
+  try{
+    while(S.connected){
+      if(!S.polling){await sleep(200);continue}
+      for(const p of S.plan.fast)await readPid(p);
+      const sl=S.plan.slow;
+      if(sl.length){const set=new Set([sl[i%sl.length],sl[(i+1)%sl.length],sl[(i+2)%sl.length]]);i+=3;for(const p of set)await readPid(p)}
+      if(cyc%8===0)await readVolt();
+      if(cyc%60===59)await readStatus();
+      cyc++;
+      if(S.rec)S.log.push(snapshot());
+      if(S.conn&&S.conn.demo)await sleep(60);
+      schedule();
+    }
+  }catch(e){}
+}
+
+/* ---------- Units ---------- */
+const spd=v=>S.units.speed==='mph'?v*0.621371:v;
+const tmp=v=>S.units.temp==='f'?v*9/5+32:v;
+const vacU=()=>S.units.speed==='mph'?'inHg':'kPa',vacV=k=>S.units.speed==='mph'?k*0.2953:k;
+const spdU=()=>S.units.speed==='mph'?'mph':'km/h',tmpU=()=>S.units.temp==='f'?'°F':'°C';
+function fmtPid(p,v){
+  const d=PIDS[p];if(v==null||isNaN(v))return null;
+  if(d.t==='temp')return [Math.round(tmp(v)),tmpU()];
+  if(d.t==='speed')return [Math.round(spd(v)),spdU()];
+  return [(d.d?v.toFixed(d.d):Math.round(v)),d.u];
+}
+
+/* ---------- Gauges ---------- */
+function gauge(el,o){
+  const cx=100,cy=100,r=84,A0=135,SW=270;
+  const ang=v=>A0+SW*Math.min(1,Math.max(0,v/o.max));
+  const P=(a,rr)=>[+(cx+rr*Math.cos(a*Math.PI/180)).toFixed(2),+(cy+rr*Math.sin(a*Math.PI/180)).toFixed(2)];
+  const arc=(a1,a2,rr)=>{const [x1,y1]=P(a1,rr),[x2,y2]=P(a2,rr);return `M${x1} ${y1}A${rr} ${rr} 0 ${a2-a1>180?1:0} 1 ${x2} ${y2}`};
+  let s=`<path d="${arc(A0,A0+SW,r)}" class="g-track"/>`;
+  if(o.red)s+=`<path d="${arc(ang(o.red),A0+SW,r)}" class="g-red"/>`;
+  const steps=Math.round(o.max/o.minor);
+  for(let k=0;k<=steps;k++){
+    const v=k*o.minor,maj=Math.abs(v/o.major-Math.round(v/o.major))<1e-6,a=ang(v);
+    const [x1,y1]=P(a,r-3),[x2,y2]=P(a,r-(maj?15:9));
+    s+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="${maj?'g-maj':'g-min'}"/>`;
+    if(maj){const [tx,ty]=P(a,r-27);s+=`<text x="${tx}" y="${ty}" class="g-num">${o.fmt(v)}</text>`}
+  }
+  s+=`<g class="needle" style="transform:rotate(${A0}deg)"><line x1="${cx-14}" y1="${cy}" x2="${cx+r-8}" y2="${cy}"/></g><circle cx="${cx}" cy="${cy}" r="7" class="g-hub"/>`;
+  s+=`<text x="100" y="156" class="g-val">—</text><text x="100" y="174" class="g-unit">${esc(o.label)}</text>`;
+  el.innerHTML=`<svg viewBox="0 0 200 186" role="img" aria-label="${esc(o.label)}">${s}</svg>`;
+  const nd=el.querySelector('.needle'),tv=el.querySelector('.g-val');
+  return {set(v,t){nd.style.transform=`rotate(${v==null?A0:ang(v)}deg)`;tv.textContent=t}};
+}
+let gR,gS;
+function buildGauges(){
+  const rp=M().rpm||[7000,6000];gR=gauge($('#gRpm'),{max:rp[0],major:1000,minor:250,red:rp[1],label:'RPM',fmt:v=>v/1000});
+  const mph=S.units.speed==='mph';
+  gS=gauge($('#gSpd'),mph?{max:140,major:20,minor:10,label:'MPH',fmt:v=>v}:{max:240,major:40,minor:10,label:'KM/H',fmt:v=>v});
+}
+
+/* ---------- Tiles, trims, O2 ---------- */
+function buildTiles(){
+  const ids=TILE_IDS.filter(p=>!S.sup.size||supHex(p)||['0F','04','11','10','0E'].includes(p));
+  $('#tiles').innerHTML=ids.map(p=>`<div class="tile" id="t${p}"><span class="lbl">${PIDS[p].n}</span><b>—</b></div>`).join('');
+}
+function buildO2(){
+  const rows=[];
+  if(supHex('44'))rows.push(['44','Commanded',true]);
+  for(const p of S.o2)rows.push([p,PIDS[p].wb?'Actual '+O2NAME[PIDS[p].o2]:PIDS[p].n.slice(3),!!PIDS[p].wb]);
+  $('#o2').innerHTML=rows.length?rows.map(([p,n,c])=>`<div class="bar" id="o${p}"><span>${esc(n)}</span><div class="track${c?' c':''}"><div class="fill" style="left:${c?50:0}%;width:0"></div></div><span class="v">—</span></div>`).join('')
+    :'<p class="muted">This engine computer didn’t report any oxygen sensor readings.</p>';
+}
+const TRIMS=[['06','Short-term'],['07','Long-term'],['08','Short-term B2'],['09','Long-term B2']];
+const bank2=()=>supHex('08')||supHex('09');
+function buildTrims(){
+  const b2=bank2(),rows=b2?[['06','Short-term B1'],['07','Long-term B1'],['tot','Total B1'],['08','Short-term B2'],['09','Long-term B2'],['tot2','Total B2']]:[['06','Short-term'],['07','Long-term'],['tot','Total']];
+  $('#trims').innerHTML=rows.map(([p,n])=>`<div class="bar" id="o${p}"><span>${n}</span><div class="track c"><div class="fill" style="left:50%;width:0"></div></div><span class="v">—</span></div>`).join('');
+}
+buildTrims();
+function setBar(id,frac,txt,centered,color){
+  const el=document.getElementById(id);if(!el)return;
+  const f=el.querySelector('.fill');
+  if(frac==null){f.style.width='0';el.querySelector('.v').textContent='—';return}
+  if(centered){const w=Math.min(50,Math.abs(frac)*50);f.style.left=(frac<0?50-w:50)+'%';f.style.width=w+'%'}
+  else{f.style.left='0';f.style.width=Math.min(100,Math.max(0,frac*100))+'%'}
+  f.style.background=color||'var(--glow)';
+  el.querySelector('.v').textContent=txt;
+}
+
+/* ---------- Render ---------- */
+let raf=0;
+function schedule(){if(!raf)raf=requestAnimationFrame(()=>{raf=0;render()})}
+function render(){
+  const V=S.vals;
+  gR.set(V['0C'],V['0C']!=null?Math.round(V['0C']):'—');
+  gS.set(V['0D']!=null?spd(V['0D']):null,V['0D']!=null?Math.round(spd(V['0D'])):'—');
+  $('#volt').textContent=S.volt!=null?S.volt.toFixed(1)+' V':'—';
+  $('#volt').style.color=S.volt==null?'':S.volt<11.8?'var(--bad)':S.volt<12.4?'var(--warn)':'';
+  const vc=V.vac;$('#vac').textContent=vc==null?'—':vacV(vc).toFixed(S.units.speed==='mph'?1:0)+' '+vacU();
+  const fl=V['2F'];$('#fuelMid').textContent=fl!=null?Math.round(fl)+'%':'—';$('#fuelMid').style.color=fl!=null&&fl<12?'var(--warn)':'';
+  const c=V['05'];$('#coolMid').textContent=c!=null?Math.round(tmp(c))+' '+tmpU():'—';
+  $('#coolMid').style.color=c!=null&&c>110?'var(--bad)':'';
+  for(const el of document.querySelectorAll('#tiles .tile')){
+    const p=el.id.slice(1),f=fmtPid(p,V[p]),b=el.querySelector('b');
+    const na=S.connected&&S.sup.size&&!supHex(p);
+    el.classList.toggle('na',!!na);
+    b.innerHTML=na?'Not reported':f?`${esc(f[0])}<small>${esc(f[1])}</small>`:'—';
+  }
+  for(const [p] of TRIMS){const v=V[p];setBar('o'+p,v==null?null:v/25,v==null?'':(v>0?'+':'')+v.toFixed(1)+'%',true,v!=null&&Math.abs(v)>10?'var(--warn)':null)}
+  const tt=V['06']!=null&&V['07']!=null?V['06']+V['07']:null;
+  setBar('otot',tt==null?null:tt/25,tt==null?'':(tt>0?'+':'')+tt.toFixed(1)+'%',true,tt!=null&&Math.abs(tt)>10?'var(--warn)':null);
+  const t2=V['08']!=null&&V['09']!=null?V['08']+V['09']:null;
+  setBar('otot2',t2==null?null:t2/25,t2==null?'':(t2>0?'+':'')+t2.toFixed(1)+'%',true,t2!=null&&Math.abs(t2)>10?'var(--warn)':null);
+  const lamBar=(p,v,cmp)=>setBar('o'+p,v==null?null:(v-1)/0.2,v==null?'':'λ '+v.toFixed(3),true,v!=null&&cmp!=null&&Math.abs(v-cmp)>0.05?'var(--warn)':null);
+  if(supHex('44'))lamBar('44',V['44'],null);
+  for(const p of S.o2){const v=V[p];if(PIDS[p].wb)lamBar(p,v,V['44']);else setBar('o'+p,v==null?null:v/1.0,v==null?'':v.toFixed(2)+' V',false)}
+  trimHint();
+  drawChart();
+  $('#recInfo').textContent=S.rec?`Recording… ${S.log.length} samples`:S.log.length?`${S.log.length} samples recorded. Tap “${APP?'Share CSV':'Save CSV'}” to ${APP?'save or send':'download'} them.`:'Recording saves every reading to a spreadsheet file you can share with a mechanic.';
+}
+function trimHint(){
+  const V=S.vals,t1=V['06']!=null&&V['07']!=null?V['06']+V['07']:null,t2=V['08']!=null&&V['09']!=null?V['08']+V['09']:null;
+  const t=t1==null?null:t2==null?t1:(Math.abs(t2)>Math.abs(t1)?t2:t1),one=t1!=null&&t2!=null&&Math.abs(t1-t2)>8;
+  const el=$('#trimHint');let m='Fuel trims show how much the engine computer is adding (+) or removing (−) fuel. Four-cylinder and in-line engines have one bank; V6 and V8 engines have two. A total (short + long) within ±10% is normal.',w=false;
+  if(t!=null){
+    if(t>10){m=`The engine is adding ${t.toFixed(0)}% fuel (running lean). The usual causes are unmetered air (a cracked PCV or brake booster hose, the intake manifold gasket, or the air intake boot after the MAF sensor), a dirty MAF sensor, or a weak fuel pump. Compare at idle and at a steady 2,500 rpm: lean at idle that improves with rpm points to a vacuum leak, while lean at higher rpm points to fuel delivery or the MAF sensor.`+(one?' Only one bank is off, which points to a leak or sensor on that side rather than fuel pressure or the MAF.':'');w=true}
+    else if(t<-10){m=`The engine is removing ${Math.abs(t).toFixed(0)}% fuel (running rich). Common causes are an EVAP purge valve stuck open, a leaking injector, a MAF sensor reading high, or a lazy A/F sensor.`;w=true}
+    else m=`Trims look normal (total ${t>0?'+':''}${t.toFixed(0)}%${t2!=null?', worst bank':''}).`;
+  }
+  el.textContent=m;el.className='hint'+(w?' warn':'');
+}
+function renderMil(){
+  const m=S.mil,el=$('#mil');
+  el.classList.toggle('lit',!!(m&&m.on));
+  $('#milTxt').textContent=!m?'—':m.on?`ON · ${m.n} code${m.n===1?'':'s'}`:m.n?`Off · ${m.n} stored`:'Off';
+}
+
+/* ---------- History + chart ---------- */
+function pushHist(k,v){const a=S.hist[k]||(S.hist[k]=[]);a.push([performance.now(),v]);while(a.length&&a[0][0]<performance.now()-65000)a.shift()}
+function seriesList(){
+  const l=[['0C','RPM'],['0D','Speed'],['vac','Intake vacuum'],['05','Coolant temp'],['5C','Oil temp'],['11','Throttle'],['04','Engine load'],['10','Mass airflow'],['06','Short-term trim'],['07','Long-term trim'],['08','Short-term trim B2'],['09','Long-term trim B2'],['44','Commanded lambda']];
+  for(const p of S.o2)l.push([p,PIDS[p].n]);
+  l.push(['3C','Catalyst temp'],['0E','Timing advance'],['0F','Intake air temp'],['volt','Battery voltage']);
+  return l.filter(([k])=>k==='volt'||!S.sup.size||(k==='vac'?supHex('0B'):supHex(k)));
+}
+function buildSeries(){
+  const sel=$('#series'),cur=sel.value||'0C';
+  sel.innerHTML=seriesList().map(([k,n])=>`<option value="${k}">${esc(n)}</option>`).join('');
+  sel.value=[...sel.options].some(o=>o.value===cur)?cur:'0C';
+}
+const cv=$('#chart');
+function drawChart(){
+  const k=$('#series').value||'0C',W=cv.clientWidth,H=cv.clientHeight,dpr=window.devicePixelRatio||1;
+  if(!W||!H)return;
+  if(cv.width!==Math.round(W*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr)}
+  const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
+  const conv=k==='volt'?(v=>v):k==='vac'?vacV:PIDS[k].t==='temp'?tmp:PIDS[k].t==='speed'?spd:(v=>v);
+  const unit=k==='volt'?'V':k==='vac'?vacU():PIDS[k].t==='temp'?tmpU():PIDS[k].t==='speed'?spdU():PIDS[k].u;
+  const now=performance.now(),pts=(S.hist[k]||[]).filter(p=>p[0]>now-60000).map(p=>[p[0],conv(p[1])]);
+  const L=46,R=10,T=24,B=26,pw=W-L-R,ph=H-T-B;
+  g.font='12px Barlow, sans-serif';g.fillStyle='#8d98a4';g.strokeStyle='#262c33';g.lineWidth=1;
+  if(!pts.length){g.textAlign='center';g.fillText(S.connected?'Waiting for data…':'Connect an adapter or start demo mode',W/2,H/2);return}
+  let lo=Math.min(...pts.map(p=>p[1])),hi=Math.max(...pts.map(p=>p[1]));
+  if(/^0[6-9]$/.test(k)){const m=Math.max(15,Math.abs(lo),Math.abs(hi));lo=-m;hi=m}
+  if(hi-lo<1e-6){hi+=1;lo-=1}
+  const pad=(hi-lo)*0.1;lo-=pad;hi+=pad;
+  const y=v=>T+ph-(v-lo)/(hi-lo)*ph,x=t=>L+pw-(now-t)/60000*pw;
+  g.textAlign='right';g.textBaseline='middle';
+  for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4,yy=y(v);g.beginPath();g.moveTo(L,yy);g.lineTo(W-R,yy);g.stroke();g.fillText(Math.abs(hi-lo)<5&&Math.abs(hi)<100?v.toFixed(2):Math.abs(hi-lo)<50?v.toFixed(1):Math.round(v),L-6,yy)}
+  g.textAlign='center';g.textBaseline='top';
+  const step=W<520?30:15;for(let s=0;s<=60;s+=step)g.fillText(s?`-${s}s`:'now',x(now-s*1000),H-B+8);
+  g.textAlign='left';g.fillText(unit||'',4,0);
+  g.strokeStyle='#7bd389';g.lineWidth=2;g.lineJoin='round';g.beginPath();
+  pts.forEach((p,i)=>i?g.lineTo(x(p[0]),y(p[1])):g.moveTo(x(p[0]),y(p[1])));g.stroke();
+}
+const ro=new ResizeObserver(()=>drawChart());ro.observe(cv);
+$('#series').addEventListener('change',drawChart);
+
+/* ---------- Trouble codes ---------- */
+function decodeDTC(h){const a=parseInt(h.slice(0,2),16);return 'PCBU'[a>>6]+((a>>4)&3)+(a&15).toString(16).toUpperCase()+h.slice(2,4)}
+function parseDTCs(r,m){
+  let ls=lines(r);
+  if(ls.some(l=>/^[0-9A-F]:/.test(l)))ls=[ls.filter(l=>/^[0-9A-F]:/.test(l)).map(l=>l.slice(2)).join('')];
+  const out=new Set();
+  for(const l of ls){
+    if(!l.startsWith(m))continue;
+    let d=l.slice(2);if(S.isCAN)d=d.slice(2);
+    for(let i=0;i+4<=d.length;i+=4){const c=d.slice(i,i+4);if(c!=='0000'&&/^[0-9A-F]{4}$/.test(c))out.add(decodeDTC(c))}
+  }
+  return [...out];
+}
+async function readCodes(){
+  if(!S.connected)return;
+  $('#btCodes').disabled=true;$('#codes').innerHTML='<p class="muted">Reading…</p>';
+  try{
+    await readStatus();
+    const st=parseDTCs(await send('03',6000),'43'),pd=parseDTCs(await send('07',6000),'47').filter(c=>!st.includes(c));
+    const li=(c,cls)=>`<li class="${cls}"><code>${c}</code><span>${esc(dtcText(c))}<small>${cls?'Pending':'Stored'}</small>${fixHtml(c)}</span></li>`;
+    $('#codes').innerHTML=st.length||pd.length?`<ul class="codes">${st.map(c=>li(c,'')).join('')}${pd.map(c=>li(c,'pend')).join('')}</ul>`
+      :'<p class="ok">No stored or pending engine codes.</p>';
+  }catch(e){$('#codes').innerHTML=`<p class="inc">Couldn’t read codes: ${esc(e.message)}</p>`}
+  $('#btCodes').disabled=!S.connected;
+}
+async function readFreeze(){
+  const el=$('#freeze');el.innerHTML='<p class="muted">Reading freeze frame…</p>';
+  try{
+    const l=lines(await send('020200',5000)).find(l=>l.startsWith('420200'));
+    if(!l||l.slice(6,10)==='0000'||l.length<10){el.innerHTML='<p class="muted" style="margin-top:12px">No freeze frame stored.</p>';return}
+    const code=decodeDTC(l.slice(6,10));let rows='';
+    for(const p of ['0C','0D','05','04','11','0B','06','07','0F','10']){
+      if(!supHex(p))continue;
+      const fl=lines(await send('02'+p+'00')).find(x=>x.startsWith('42'+p+'00'));
+      if(!fl)continue;const b=bytes(fl.slice(6));if(!b.length)continue;
+      const f=fmtPid(p,PIDS[p].f(b));if(f)rows+=`<dt>${PIDS[p].n}</dt><dd>${esc(f[0])} ${esc(f[1])}</dd>`;
+    }
+    el.innerHTML=`<h3 style="margin:18px 0 8px;font-size:17px">Freeze frame · set by ${code}</h3><dl class="info">${rows||'<dt>Data</dt><dd>None reported</dd>'}</dl><p class="hint">Conditions at the moment the code was stored.</p>`;
+  }catch(e){el.innerHTML=`<p class="inc">Couldn’t read freeze frame: ${esc(e.message)}</p>`}
+}
+async function clearCodes(){
+  closeModal();
+  try{
+    const r=await send('04',8000);
+    if(!lines(r).some(l=>l.startsWith('44')))throw new Error(r||'no confirmation');
+    $('#freeze').innerHTML='';await readCodes();
+  }catch(e){$('#codes').innerHTML=`<p class="inc">Clear failed: ${esc(e.message)}. Try with the engine off and the ignition on.</p>`}
+}
+function openModal(){$('#modal').classList.add('open');$('#mCancel').focus()}
+function closeModal(){$('#modal').classList.remove('open')}
+
+function fixHtml(c){
+  const f=FIX[c],tip=(M().tips||{})[c],hint=f?'':PREFIX_HINT(c);
+  if(!f&&!tip)return hint?`<small>${esc(hint)}</small>`:'';
+  return `<details class="fix"><summary>How to fix</summary>${tip?`<p class="tip">${esc(tip)}</p>`:''}${f?`<b style="font-size:14px">Likely causes, most likely first</b><ol>${f[0].map(x=>`<li>${esc(x)}</li>`).join('')}</ol><p style="margin:0">${esc(f[1])}</p>`:''}<p class="muted" style="font-size:13px;margin:6px 0 0">After a repair, clear the code and drive normally. If it doesn’t come back within a few drives, the fix worked.</p></details>`;
+}
+/* ---------- Recording ---------- */
+const COLS=[['0C','rpm'],['0D','speed_kmh'],['05','coolant_c'],['5C','oil_c'],['0F','intake_c'],['04','load_pct'],['11','throttle_pct'],['10','maf_gs'],['0B','map_kpa'],['vac','vacuum_kpa'],['0E','timing_deg'],['06','stft_b1_pct'],['07','ltft_b1_pct'],['08','stft_b2_pct'],['09','ltft_b2_pct'],['44','lambda_cmd'],['34','lambda_b1s1'],['24','lambda_b1s1_v'],['38','lambda_b2s1'],['15','o2_b1s2_v'],['19','o2_b2s2_v'],['2F','fuel_pct'],['3C','cat_c']];
+function snapshot(){const d=new Date();return [d.toLocaleTimeString([], {hour12:false})+'.'+String(d.getMilliseconds()).padStart(3,'0'),...COLS.map(([p])=>S.vals[p]!=null?+S.vals[p].toFixed(3):''),S.volt??'']}
+function csv(){return ['time,'+COLS.map(c=>c[1]).join(',')+',battery_v',...S.log.map(r=>r.join(','))].join('\n')}
+$('#btRec').addEventListener('click',()=>{S.rec=!S.rec;if(S.rec)S.log=[];$('#btRec').textContent=S.rec?'Stop recording':'Start recording';$('#btCsv').disabled=$('#btCopy').disabled=S.rec||!S.log.length;render()});
+$('#btCopy').addEventListener('click',async()=>{try{if(APP)window.AndroidOBD.copyText(csv());else await navigator.clipboard.writeText(csv());$('#recInfo').textContent='Copied '+S.log.length+' samples. Paste them into a spreadsheet or a message.'}catch(e){$('#recInfo').textContent='Copy was blocked by this browser.'}});
+$('#btCsv').addEventListener('click',()=>{
+  const d=new Date(),p=n=>String(n).padStart(2,'0');
+  const a=document.createElement('a');if(!APP)a.href=URL.createObjectURL(new Blob([csv()],{type:'text/csv'}));
+  const fname=`landrover-${M().id}-${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.csv`;
+  if(APP){window.AndroidOBD.shareFile(fname,csv());return}
+  a.download=fname;
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+});
+
+/* ---------- Model selection ---------- */
+let curModel='d2-v8';
+try{const m=localStorage.getItem('lr-obd-model');if(MODELS.some(x=>x.id===m))curModel=m}catch(e){}
+function M(){return MODELS.find(x=>x.id===curModel)}
+$('#model').innerHTML=MODELS.map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('');
+function applyModel(){
+  const m=M();$('#model').value=m.id;
+  $('#sub').textContent=m.name+' · '+m.eng;
+  document.documentElement.classList.toggle('nolive',m.obd==='none');
+  $('#mcard').innerHTML=`<span class="badge ${m.obd}">${OBD_LABEL[m.obd]}</span><h2>${esc(m.name)}</h2><p class="muted">${esc(m.eng)}</p><p>${esc(m.note)}</p>`;
+  $('#probTitle').textContent='Known problems and fixes · '+m.name;
+  $('#probs').innerHTML=m.probs.map(([t,sym,fix])=>`<details><summary>${esc(t)}</summary><p><b>Signs:</b> ${esc(sym)}</p><p><b>What to do:</b> ${esc(fix)}</p></details>`).join('');
+  for(const el of document.querySelectorAll('.mPort'))el.textContent=PORT_GENERIC;
+  $('#cantSum').textContent='What this can’t read on this model';
+  $('#cant').innerHTML=m.obd==='full'?`<p>Standard OBD2 covers the engine and emissions systems, so codes from the engine computer (and on some models the gearbox) show up here. ${esc(m.note)} For anything else, use a Land Rover diagnostic tool (such as a Nanocom, or Land Rover’s own TestBook/T4/SDD) or a Land Rover specialist.</p>`:`<p>${esc(m.note)}</p>`;
+  try{localStorage.setItem('lr-obd-model',m.id)}catch(e){}
+  if(!S.connected){$('#codes').innerHTML='<p class="muted">Connect, then tap “Read codes”. Stored codes turn on the check-engine light. Pending codes are faults seen once that haven’t been confirmed yet. Each code comes with likely causes and repair steps.</p>';$('#freeze').innerHTML='';$('#ready').innerHTML='<p class="muted">Shows whether the engine’s self-tests have finished.</p>'}
+  buildGauges();setButtons();render();
+}
+$('#model').addEventListener('change',e=>{curModel=e.target.value;applyModel()});
+
+/* ---------- Wiring ---------- */
+function unitsLabel(){$('#btUnits').textContent=S.units.speed==='mph'?'Units: mph · °F':'Units: km/h · °C'}
+$('#btUnits').addEventListener('click',()=>{S.units=S.units.speed==='mph'?{speed:'kmh',temp:'c'}:{speed:'mph',temp:'f'};try{localStorage.setItem('lr-obd-units',JSON.stringify(S.units))}catch(e){}unitsLabel();buildGauges();render()});
+$('#btBle').addEventListener('click',()=>connect('ble'));
+$('#btUsb').addEventListener('click',()=>connect('usb'));
+$('#btDemo').addEventListener('click',()=>connect('demo'));
+$('#btDisc').addEventListener('click',()=>disconnect());
+$('#btCodes').addEventListener('click',readCodes);
+$('#btFreeze').addEventListener('click',readFreeze);
+$('#btClear').addEventListener('click',openModal);
+$('#mCancel').addEventListener('click',closeModal);
+$('#mOk').addEventListener('click',clearCodes);
+$('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
+
+const bt='bluetooth' in navigator,se='serial' in navigator,note=$('#envNote');
+if(APP){$('#btCsv').textContent='Share CSV'}
+else if(!window.isSecureContext){note.hidden=false;note.textContent='This page must be opened over https:// (or as a local file in desktop Chrome) for Bluetooth and USB to work. Demo mode still works.'}
+else if(!bt&&!se){note.hidden=false;note.textContent='This browser can’t connect to OBD2 adapters. Use Chrome on Android, Chrome or Edge on a computer, or Bluefy on iPhone. Demo mode still works.'}
+else if(!bt){note.hidden=false;note.textContent='Bluetooth isn’t available in this browser. USB adapters will still work.'}
+unitsLabel();buildTiles();buildSeries();applyModel();
+}
+</script>
+</body>
+</html>

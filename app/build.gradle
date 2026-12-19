@@ -1,0 +1,62 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The signing key is stored as base64 text so it can live in the repo; rebuild the binary if needed.
+def ks = file('signing.keystore')
+def ksB64 = file('signing.keystore.b64')
+if (!ks.exists() && ksB64.exists()) {
+    ks.bytes = ksB64.text.replaceAll('\\s', '').decodeBase64()
+}
+
+// The version code comes from the CI run number so each build installs over the last one.
+def ciRun = (System.getenv('GITHUB_RUN_NUMBER') ?: '1') as int
+
+android {
+    namespace 'app.rrobd'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'app.lrclassicobd'
+        minSdk 26
+        targetSdk 34
+        versionCode ciRun
+        versionName "1.0.${ciRun}"
+    }
+
+    // A fixed signing key kept in the repo, so every new build installs as an update
+    // over the previous one instead of needing an uninstall. Personal sideloaded app only.
+    signingConfigs {
+        release {
+            storeFile file('signing.keystore')
+            storePassword 'rrobd-android'
+            keyAlias 'rrobd'
+            keyPassword 'rrobd-android'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+        debug {
+            signingConfig signingConfigs.release
+        }
+    }
+
+    // Sideloaded personal app: Play Store checks (like the target SDK deadline) shouldn't block the build.
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core:1.13.1'
+}
